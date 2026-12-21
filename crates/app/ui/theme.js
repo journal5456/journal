@@ -7,7 +7,10 @@ const THEMES = [
   { id: "light", name: "Light" },
   { id: "nord", name: "Nord" },
 ];
-const LOOKS = [{ id: "classic", name: "Classic" }];
+const LOOKS = [
+  { id: "classic", name: "Classic" },
+  { id: "soft", name: "Soft" },
+];
 const THEME_KEY = "journal-theme";
 const LOOK_KEY = "journal-look";
 let activeTheme = "dark";
