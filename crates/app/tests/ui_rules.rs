@@ -95,6 +95,53 @@ fn the_page_has_no_inline_scripts_styles_or_handlers() {
     }
 }
 
+/// True when `text` holds a color like `#fff` or `#16181b`. A selector
+/// like `#bar` is not a color, since it goes on past the hex digits.
+fn has_hex_color(text: &str) -> bool {
+    for (at, _) in text.match_indices('#') {
+        let rest = &text[at + 1..];
+        let digits = rest.chars().take_while(char::is_ascii_hexdigit).count();
+        let next = rest[digits..].chars().next().unwrap_or(' ');
+        let ends = !(next.is_ascii_alphanumeric() || next == '-' || next == '_');
+        if ends && [3, 4, 6, 8].contains(&digits) {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn hex_colors_are_found_and_selectors_are_not() {
+    assert!(has_hex_color("color: #fff;"));
+    assert!(has_hex_color("background: #16181b;"));
+    assert!(!has_hex_color("#bar { top: 0; }"));
+    assert!(!has_hex_color("#journal-name { font-weight: 600; }"));
+}
+
+/// Looks change shape only. Colors come from the theme, so any look
+/// works with any theme.
+#[test]
+fn looks_use_only_theme_colors_and_are_linked() {
+    let html = fs::read_to_string(app_dir().join("ui/index.html")).unwrap();
+    let mut looks = 0;
+    for (name, text) in ui_files() {
+        if !(name.starts_with("look-") && name.ends_with(".css")) {
+            continue;
+        }
+        looks += 1;
+        for line in code_lines(&text) {
+            let lower = line.to_ascii_lowercase();
+            assert!(!has_hex_color(&lower), "{name}: own color: {line}");
+            for call in ["rgb(", "rgba(", "hsl(", "hsla(", "color-mix("] {
+                assert!(!lower.contains(call), "{name}: own color: {line}");
+            }
+        }
+        let link = format!("<link rel=\"stylesheet\" href=\"{name}\">");
+        assert!(html.contains(&link), "{name} is not linked in index.html");
+    }
+    assert!(looks >= 1, "no look files found");
+}
+
 #[test]
 fn only_api_js_talks_to_the_daemon() {
     for (name, text) in ui_files() {
