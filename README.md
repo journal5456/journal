@@ -49,6 +49,7 @@ cargo build -p journal-app --release
 ```
 
 For Windows, GitHub Actions builds `journal-app.exe`; see TRY.md part 5.
+It also builds the Linux app and `journal-web` (the **Linux** workflow).
 
 The app seals your 24 words with a passphrase. It keeps its data in
 `~/.journal`, like the CLI. Set `JOURNAL_HOME` to use another folder. Close

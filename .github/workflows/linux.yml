@@ -1,0 +1,35 @@
+name: Linux
+
+# Builds the desktop app and the web gateway. Slow, so not on every
+# push: on main, or by hand from the Actions tab. CI runs the tests.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - name: Install Linux libraries for the desktop app
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev
+      - name: Build the app and the web gateway
+        run: cargo build --release -p journal-app -p journal-web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: journal-app-linux
+          path: target/release/journal-app
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: journal-web-linux
+          path: target/release/journal-web
+          if-no-files-found: error
