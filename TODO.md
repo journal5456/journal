@@ -39,6 +39,7 @@ things we might do, or that someone could send as a pull request.
 - A second desktop as the same person, and "I lost this device" (was step 9c).
 - Web: lost your browser data? Type your 24 words on the web to sign in again (SPEC §4.4).
 - App: join more journals as an identity brought over from the web. Today an import brings one journal.
+- Web: give the web pages the app's softer look (round corners, card for the open post, pill buttons).
 - The app as a book: it syncs while open, and when closed nothing runs. SPEC §15.3 asks for sync in a separate low-privilege process; today it runs inside the app. Decide how the app runs sync, then update SPEC to match. No background process.
 
 ## Sync

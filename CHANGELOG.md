@@ -6,6 +6,10 @@ changes. Keep each line short. New lines go under an
 
 ## Unreleased
 
+- App: a softer look, with round corners, a card for the open post,
+  pill buttons, and gentle hover. Works with every theme.
+- App: click the empty space on the left of an open post to close it.
+- App: a new icon, a purple "J" drawn like a sigil.
 - Windows: other programs can read a journal file while it is open.
 
 ## 0.1.0

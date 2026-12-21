@@ -157,6 +157,21 @@ fn image_loads_stop_when_posts_close_or_images_turn_off() {
     assert!(post.contains("if (shouldCancel(shown)) shownImages.delete(key)"));
 }
 
+/// The strip down the left of an open post closes it the same way the
+/// Close post button does, so the place is kept and images stop.
+#[test]
+fn the_left_strip_closes_an_open_post() {
+    let post = fs::read_to_string(app_dir().join("ui/post.js")).unwrap();
+    let style = fs::read_to_string(app_dir().join("ui/style.css")).unwrap();
+    let body = post.split("export function postBody(post)").nth(1).unwrap();
+    let body = body.split("\n}").next().unwrap();
+    assert!(body.contains("body.append(closeStrip(item))"));
+    let strip = post.split("function closeStrip(item)").nth(1).unwrap();
+    let strip = strip.split("\n}").next().unwrap();
+    assert!(strip.contains("hooks.closePost(item)"));
+    assert!(style.contains(".close-strip {"));
+}
+
 /// The quoted names in build.rs's COMMANDS list.
 fn listed_commands() -> Vec<String> {
     let build = fs::read_to_string(app_dir().join("build.rs")).unwrap();
