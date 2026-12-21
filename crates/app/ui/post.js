@@ -65,6 +65,7 @@ export function postBody(post) {
   if (!found) return body;
   const { detail, comments, more } = found;
   const item = detail.item;
+  body.append(closeStrip(item));
   if (state.editing.has(item.id)) {
     body.append(forms.edit(item.id, true, item.topic, item.id));
   } else {
@@ -84,6 +85,17 @@ export function postBody(post) {
   // At the bottom of a long thread, the title is far up; close from here.
   body.append(button("link close-post", "▲ Close post", () => hooks.closePost(item)));
   return body;
+}
+
+// The empty space down the left of an open post closes it, so a long
+// post can be closed from anywhere. It is a mouse shortcut: the Close
+// post button at the bottom is there for the keyboard.
+function closeStrip(item) {
+  const strip = button("close-strip", "", () => hooks.closePost(item));
+  strip.title = "Close post";
+  strip.tabIndex = -1;
+  strip.setAttribute("aria-hidden", "true");
+  return strip;
 }
 
 function commentBox(item) {

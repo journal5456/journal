@@ -788,6 +788,19 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
   border-radius: 0 0 var(--popup-radius) var(--popup-radius);
   padding-left: 2.1rem;
 }
+
+/* The empty space down the left of an open post: click it to close. */
+.post.open > .post-body { position: relative; }
+.close-strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1.6rem;
+  border-radius: 0 0 0 var(--popup-radius);
+  transition: background-color 120ms ease;
+}
+.close-strip:hover { background: var(--accent-wash); }
 .close-post { display: block; margin: 0.9rem 0 0 1.5rem; font-size: 0.9rem; }
 
 /* Mentions (SPEC §12.1): the "@" picker under a text box, and names in
