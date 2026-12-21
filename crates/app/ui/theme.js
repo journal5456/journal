@@ -10,6 +10,7 @@ const THEMES = [
 const LOOKS = [
   { id: "classic", name: "Classic" },
   { id: "soft", name: "Soft" },
+  { id: "paper", name: "Paper" },
 ];
 const THEME_KEY = "journal-theme";
 const LOOK_KEY = "journal-look";
