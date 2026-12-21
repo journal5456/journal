@@ -4,7 +4,7 @@ Newest first. Each release has a few highlights, then the smaller
 changes. Keep each line short. New lines go under an
 "## Unreleased" heading at the top; add it if it is missing.
 
-## Unreleased
+## 0.1.1
 
 - App: a softer look, with round corners, a card for the open post,
   pill buttons, and gentle hover. Works with every theme.
