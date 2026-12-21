@@ -25,6 +25,10 @@
   --bar-h: 3rem;
   --status-h: 1.75rem;
   --topic-h: 2.75rem;
+  /* Shape. Looks (look-*.css) change these; themes never do. */
+  --radius: 4px;
+  --popup-radius: 6px;
+  --title-font: inherit;
 }
 
 :root[data-theme="light"] {
@@ -205,7 +209,7 @@ input::-ms-clear { display: none; }
   background: var(--ground);
 }
 
-#journal-name { font-weight: 600; }
+#journal-name { font-weight: 600; font-family: var(--title-font); }
 
 .sort { display: flex; gap: 0.5rem; align-items: center; }
 
@@ -213,7 +217,7 @@ select {
   background: var(--ground);
   color: var(--text);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius);
   padding: 0.2rem 0.4rem;
   font: inherit;
 }
@@ -264,6 +268,7 @@ button {
   background: var(--topic-ground);
   font-size: 1.1rem;
   font-weight: 650;
+  font-family: var(--title-font);
 }
 
 .post-head {
@@ -289,6 +294,7 @@ button {
 }
 
 .post.open > .post-head .title {
+  font-family: var(--title-font);
   font-size: 1.15rem;
   font-weight: 700;
 }
@@ -420,7 +426,7 @@ button:focus-visible, select:focus-visible {
 .send {
   color: var(--ground);
   background: var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius);
   padding: 0.25rem 0.9rem;
   font-weight: 600;
 }
@@ -487,7 +493,7 @@ button:focus-visible, select:focus-visible {
   padding: 0.3rem 0;
   background: var(--open-ground);
   border: 1px solid var(--open-line);
-  border-radius: 6px;
+  border-radius: var(--popup-radius);
   box-shadow: 0 6px 20px var(--shadow);
 }
 
@@ -659,7 +665,7 @@ button:focus-visible, select:focus-visible {
   padding: 0.3rem 0;
   background: var(--open-ground);
   border: 1px solid var(--open-line);
-  border-radius: 6px;
+  border-radius: var(--popup-radius);
   box-shadow: 0 6px 20px var(--shadow);
 }
 .journal-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.9rem; text-align: left; }
@@ -762,7 +768,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
   list-style: none;
   background: var(--popup);
   border: 1px solid var(--open-line);
-  border-radius: 6px;
+  border-radius: var(--popup-radius);
   box-shadow: 0 8px 24px var(--shadow);
 }
 .mention-list li {
@@ -796,7 +802,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .words .mention .person {
   white-space: nowrap;
   padding: 0 0.3rem;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--accent-wash);
 }
 .words .mention .name,
@@ -817,7 +823,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
   gap: 0.5rem;
   background: var(--popup);
   border: 1px solid var(--open-line);
-  border-radius: 6px;
+  border-radius: var(--popup-radius);
   box-shadow: 0 8px 24px var(--shadow);
 }
 .link-ask p { margin: 0; }

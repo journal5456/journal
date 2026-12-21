@@ -26,10 +26,11 @@ import { setOpening, startStatus } from "./statusbar.js";
 import { sigil } from "./sigil.js";
 import { needsRenewing } from "./yourpage.js";
 import { watchLinks } from "./links.js";
-import { applySavedTheme } from "./theme.js";
+import { applySavedLook, applySavedTheme } from "./theme.js";
 import { cancelAllImageLoads } from "./post.js";
 
 applySavedTheme();
+applySavedLook();
 
 const page = document.getElementById("page");
 const name = document.getElementById("journal-name");
