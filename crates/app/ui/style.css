@@ -1,0 +1,825 @@
+/* Dark by default. Clean lines, no boxes in boxes. One page scrollbar:
+   topic and post titles stick to the top while you read under them. */
+:root {
+  color-scheme: dark;
+  --ground: #16181b;
+  --text: #d9dce0;
+  --quiet: #8a9099;
+  --line: #2a2e33;
+  --topic-ground: #1b1e22;
+  /* An open post sits on a slightly lighter ground, so the eye finds it. */
+  --open-ground: #1f252d;
+  --open-line: #323a45;
+  --accent: #7aa2c8;
+  --good: #7cbf8a;
+  --offline: #d6a35c;
+  --warning: #e3c06a;
+  --error: #e08a80;
+  --problem: #e0a080;
+  --star: #e3c06a;
+  --popup: #20262e;
+  --popup-active: #2c3642;
+  --accent-wash: rgb(122 162 200 / 0.14);
+  --shadow: rgb(0 0 0 / 0.45);
+  --sigil-edge: transparent;
+  --bar-h: 3rem;
+  --status-h: 1.75rem;
+  --topic-h: 2.75rem;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #ffffff;
+  --text: #252a31;
+  --quiet: #626b75;
+  --line: #d9dee5;
+  --topic-ground: #f0f3f7;
+  --open-ground: #f4f7fa;
+  --open-line: #d9e1e8;
+  --accent: #386b96;
+  --good: #287a3d;
+  --offline: #8a5a00;
+  --warning: #765300;
+  --error: #a23025;
+  --problem: #8b4a20;
+  --star: #8a5a00;
+  --popup: #ffffff;
+  --popup-active: #e9eef4;
+  --accent-wash: rgb(56 107 150 / 0.12);
+  --shadow: rgb(24 35 48 / 0.2);
+  --sigil-edge: #c7cdd5;
+}
+
+:root[data-theme="nord"] {
+  color-scheme: dark;
+  --ground: #2e3440;
+  --text: #eceff4;
+  --quiet: #a3adbd;
+  --line: #434c5e;
+  --topic-ground: #353c49;
+  --open-ground: #3b4252;
+  --open-line: #4c566a;
+  --accent: #88c0d0;
+  --good: #a3be8c;
+  --offline: #ebcb8b;
+  --warning: #ebcb8b;
+  --error: #bf616a;
+  --problem: #d08770;
+  --star: #ebcb8b;
+  --popup: #3b4252;
+  --popup-active: #434c5e;
+  --accent-wash: rgb(136 192 208 / 0.14);
+  --shadow: rgb(0 0 0 / 0.35);
+  --sigil-edge: #6a7485;
+}
+
+* { box-sizing: border-box; }
+
+/* Hidden means hidden, even where a rule sets display. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  /* Room for the status line, so it never covers the last post. */
+  padding-bottom: var(--status-h);
+  background: var(--ground);
+  color: var(--text);
+  font: 15px/1.5 system-ui, sans-serif;
+}
+
+#status {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: var(--status-h);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+/* A small dot: green when in touch, amber when not, grey otherwise. */
+#status::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--quiet);
+}
+#status[data-state="syncing"]::before,
+#status[data-state="up_to_date"]::before { background: var(--good); }
+#status[data-state="offline"]::before { background: var(--offline); }
+
+/* The journal's info page. */
+#status { cursor: pointer; }
+.info-page h2 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+.info-line { margin: 0.2rem 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.invite-link {
+  display: block;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 2px solid var(--accent);
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Running the journal. */
+.manage-page h2 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+.manage-row {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.manage-words { flex: 1; min-width: 0; }
+.manage-title.muted { color: var(--quiet); }
+.manage-row .meta { font-size: 0.85rem; }
+.manage-row .form-buttons { flex-wrap: wrap; justify-content: flex-end; }
+.manage-form { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem 0; }
+.manage-form .title-box { max-width: 30rem; }
+.number-box { max-width: 8rem; }
+.manage-form .field .hint { font-size: 0.85rem; }
+.person-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.person-tools .manage-form { width: 100%; }
+button:disabled { opacity: 0.35; cursor: default; }
+
+/* Your devices, and the You button in the bar. */
+.device { display: flex; gap: 1rem; align-items: baseline; padding: 0.3rem 0; }
+.device .meta { font-size: 0.85rem; }
+.node-id { font: 0.85rem ui-monospace, monospace; color: var(--quiet); }
+.renew { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.warning-text { color: var(--warning); margin: 0; }
+.pair { margin-top: 1rem; }
+.pair-key { display: flex; gap: 0.8rem; align-items: center; }
+.you-button { display: flex; align-items: center; padding: 0.25rem; }
+
+/* The mods' waiting page and its button in the bar. */
+.waiting { font-size: 0.9rem; white-space: nowrap; }
+.held { padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+.held .meta { font-size: 0.85rem; }
+.held-title { font-weight: 600; margin-top: 0.25rem; }
+.held-words { margin: 0.25rem 0 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Our own Show box replaces Edge's eye, which Windows hides for good
+   once you leave the box. */
+input::-ms-reveal,
+input::-ms-clear { display: none; }
+
+.show-secret {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--quiet);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* While the first journal loads, the empty page says so. */
+.opening {
+  margin: 30vh 0 0;
+  text-align: center;
+  color: var(--quiet);
+}
+
+#bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: var(--bar-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--ground);
+}
+
+#journal-name { font-weight: 600; }
+
+.sort { display: flex; gap: 0.5rem; align-items: center; }
+
+select {
+  background: var(--ground);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.2rem 0.4rem;
+  font: inherit;
+}
+
+/* Pinned under the bar, so a form far down the page still shows it. */
+#problem {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 3;
+  background: var(--ground);
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  color: var(--problem);
+  border-bottom: 1px solid var(--line);
+}
+
+#page { padding-bottom: 4rem; }
+
+.quiet, .meta, .note { color: var(--quiet); }
+.note { margin: 0 0 0.2rem; }
+
+/* Drawer heads are buttons that look like plain rows. */
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.topic-head, .post-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  width: 100%;
+  text-align: left;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+
+.topic-head {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 2;
+  height: var(--topic-h);
+  align-items: center;
+  padding: 0 1.25rem;
+  background: var(--topic-ground);
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.post-head {
+  padding: 0.55rem 1.25rem 0.55rem 2.25rem;
+}
+
+.post.open,
+.post.open > .post-head {
+  background: var(--open-ground);
+}
+
+.post.open > .post-head,
+.post.open blockquote {
+  border-color: var(--open-line);
+}
+
+.post.open > .post-head {
+  position: sticky;
+  top: calc(var(--bar-h) + var(--topic-h));
+  z-index: 1;
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+.post.open > .post-head .title {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.post-head .title { flex: 1; }
+.post-head .meta { font-size: 0.85rem; white-space: nowrap; }
+.title.muted { color: var(--quiet); font-style: italic; }
+
+.tag {
+  font-size: 0.75rem;
+  font-weight: normal;
+  color: var(--quiet);
+}
+
+/* The small unread dot. It keeps its space so titles line up. */
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  align-self: center;
+}
+.dot.unread { background: var(--accent); }
+
+.about, .empty { margin: 0.5rem 1.25rem 0.5rem 2.25rem; }
+
+.post-body {
+  padding: 0.5rem 1.25rem 1rem 3.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.post.open > .post-body {
+  padding-top: 0.85rem;
+}
+
+.words > :first-child { margin-top: 0; }
+.words > :last-child { margin-bottom: 0; }
+.words a { color: var(--accent); }
+.words pre {
+  overflow-x: auto;
+  padding: 0.5rem 0;
+}
+.words code { font-size: 0.9em; }
+.words table { border-collapse: collapse; }
+.words th, .words td {
+  padding: 0.2rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.comments {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+.comment {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--open-line);
+}
+
+.comment .meta { font-size: 0.85rem; margin-bottom: 0.2rem; }
+
+blockquote, .quote {
+  margin: 0.3rem 0;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--line);
+  color: var(--quiet);
+}
+
+.revealed { margin-top: 0.4rem; opacity: 0.85; }
+
+.more, .link {
+  color: var(--accent);
+  padding: 0.5rem 0;
+}
+
+.topic-body > .more { margin-left: 2.25rem; }
+
+button:focus-visible, select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Writing. Fields are lines, not boxes. */
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.75rem 0;
+}
+
+.topic-body > .composer,
+.topic-body > .new-post {
+  margin-left: 2.25rem;
+  margin-right: 1.25rem;
+}
+
+.topic-body > .new-post {
+  display: inline-block;
+  margin-left: 3.25rem;
+  margin-top: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.topic-body > .new-post:hover {
+  filter: brightness(1.08);
+}
+
+.title-box, .text-box, .number-box {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--open-line);
+  padding: 0.35rem 0;
+  resize: vertical;
+}
+
+.title-box { font-weight: 600; }
+
+.title-box:focus, .text-box:focus, .number-box:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.form-buttons { display: flex; gap: 1rem; align-items: baseline; }
+
+.send {
+  color: var(--ground);
+  background: var(--accent);
+  border-radius: 4px;
+  padding: 0.25rem 0.9rem;
+  font-weight: 600;
+}
+
+.composer .send {
+  min-width: 6rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  align-items: baseline;
+  font-size: 0.85rem;
+}
+
+.post-body > .actions { margin-top: 0.6rem; }
+.post-sort {
+  margin-left: auto;
+  padding: 0.2rem 0;
+  font-size: 0.8rem;
+}
+.comment .meta { display: flex; gap: 1rem; align-items: baseline; }
+.comment .meta .actions { margin-left: auto; }
+
+.link.quiet { color: var(--quiet); }
+.link.starred { color: var(--star); }
+.danger { color: var(--error); }
+.image-check { display: inline; padding: 0; color: var(--accent); font-size: 0.82rem; }
+.image-check[hidden] { display: none; }
+.image-check-result { margin-left: 0.5rem; color: var(--quiet); font-size: 0.8rem; }
+.image-preferences { margin: 0.75rem 0; }
+.image-preference { display: flex; gap: 0.5rem; align-items: baseline; margin: 0.35rem 0; }
+.checked-image { display: block; max-width: min(100%, 48rem); max-height: 36rem; object-fit: contain; }
+
+.question {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.8rem;
+  align-items: baseline;
+  color: var(--text);
+}
+
+.quote-chip {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  font-size: 0.85rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--accent);
+}
+
+.actions .link { padding: 0.2rem 0; }
+
+.stars.mine { color: var(--star); }
+
+/* The right-click menu. */
+.context-menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 10rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem 0;
+  background: var(--open-ground);
+  border: 1px solid var(--open-line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.menu-item {
+  text-align: left;
+  padding: 0.35rem 0.9rem;
+}
+
+.menu-item:hover, .menu-item:focus-visible {
+  background: var(--line);
+  outline: none;
+}
+
+.menu-item.quiet { color: var(--quiet); }
+
+.menu-question {
+  padding: 0.35rem 0.9rem;
+  color: var(--quiet);
+  font-size: 0.85rem;
+}
+
+/* Sigils (SPEC §4.7): empty cells are always the light tile, so a sigil
+   looks the same in every theme. One class per color, so no inline style. */
+.sigil {
+  display: inline-grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  flex: none;
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+  background: #f5f5f5;
+  border: 1px solid var(--sigil-edge);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.sigil.big { width: 80px; height: 80px; border-radius: 6px; }
+.person { white-space: nowrap; }
+.person .sigil { margin-right: 0.35rem; }
+#journal-name { display: inline-flex; align-items: center; gap: 0.5rem; }
+.cell.c0 { background: #e6194b; }
+.cell.c1 { background: #3cb44b; }
+.cell.c2 { background: #4363d8; }
+.cell.c3 { background: #f58231; }
+.cell.c4 { background: #911eb4; }
+.cell.c5 { background: #42d4f4; }
+.cell.c6 { background: #f032e6; }
+.cell.c7 { background: #469990; }
+.cell.c8 { background: #9a6324; }
+.cell.c9 { background: #800000; }
+.cell.c10 { background: #808000; }
+.cell.c11 { background: #000075; }
+.cell.c12 { background: #000000; }
+.cell.c13 { background: #a9a9a9; }
+.cell.c14 { background: #bfef45; }
+.cell.c15 { background: #b8860b; }
+
+/* Names: your petnames are bright, so you can tell them from "~names". */
+.person { cursor: pointer; }
+.person.named .name { color: var(--text); }
+.person:hover .name { text-decoration: underline; }
+
+/* A person's page. */
+.person-page { padding: 1rem 1.25rem 3rem; max-width: 46rem; }
+.person-head { display: flex; gap: 1.25rem; align-items: center; margin: 1rem 0; }
+.person-head h1 { margin: 0; font-size: 1.4rem; }
+.fingerprint { display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; }
+.fingerprint code { color: var(--text); overflow-wrap: anywhere; }
+.petname-form { margin: 1.5rem 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.petname-form .title-box { max-width: 20rem; }
+.hint { font-size: 0.85rem; margin: 0; }
+.person-posts h2 { font-size: 1rem; margin: 2rem 0 0.5rem; }
+.person-post {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.person-post .title { flex: 1; }
+.person-post .meta { font-size: 0.85rem; }
+.back { padding: 0; }
+
+/* A name someone gives themself is a claim, not a fact: in italics. */
+.person.claimed .name { font-style: italic; }
+.bio { white-space: pre-wrap; margin: 0 0 1rem; }
+
+/* The bell and the notifications page. */
+#bar-right { display: flex; align-items: center; gap: 1.25rem; }
+.bell { position: relative; display: flex; align-items: center; padding: 0.25rem; color: var(--quiet); }
+.bell svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.bell.has-new { color: var(--text); }
+.bell-count {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.6rem;
+  min-width: 1.1rem;
+  padding: 0 0.25rem;
+  border-radius: 0.6rem;
+  font-size: 0.7rem;
+  line-height: 1.1rem;
+  text-align: center;
+  color: var(--ground);
+  background: var(--accent);
+}
+.bell-count:empty { display: none; }
+#away {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+.notice-page { padding: 1rem 1.25rem 3rem; max-width: 46rem; }
+.notice-page h1 { font-size: 1.3rem; margin: 1rem 0 0.5rem; }
+.level { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; }
+.notice {
+  display: flex;
+  gap: 0.7rem;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.notice .notice-words { flex: 1; }
+.notice.new .notice-words { color: var(--text); }
+.notice .meta { font-size: 0.85rem; white-space: nowrap; }
+
+/* First-run setup. */
+.setup-page { padding: 2rem 1.25rem 3rem; max-width: 36rem; display: flex; flex-direction: column; gap: 0.8rem; }
+.setup-page h1 { font-size: 1.4rem; margin: 0; }
+.setup-page p { margin: 0; }
+.seed-words {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.8rem;
+  border-left: 2px solid var(--accent);
+  font-family: ui-monospace, monospace;
+  line-height: 1.7;
+  color: var(--text);
+  user-select: all;
+}
+.field { display: flex; flex-direction: column; gap: 0.2rem; }
+#seed-warning, #renew-warning, #admin-warning, #archived-note {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--warning);
+}
+.backup { margin: 1.5rem 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.backup h2 { font-size: 1rem; margin: 0; }
+.backup .title-box { max-width: 16rem; }
+
+/* The journal picker. */
+#bar { position: sticky; }
+.journal-picker { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; padding: 0.25rem 0; }
+.journal-picker .caret { color: var(--quiet); font-size: 0.8rem; }
+.journal-list {
+  position: absolute;
+  top: calc(var(--bar-h) - 0.25rem);
+  left: 1rem;
+  z-index: 10;
+  min-width: 16rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem 0;
+  background: var(--open-ground);
+  border: 1px solid var(--open-line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.journal-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.9rem; text-align: left; }
+.journal-row:hover, .journal-row:focus-visible { background: var(--line); outline: none; }
+.journal-row.here .journal-name { font-weight: 600; }
+.journal-row .journal-name { flex: 1; }
+.journal-new {
+  min-width: 1.1rem;
+  padding: 0 0.3rem;
+  border-radius: 0.6rem;
+  font-size: 0.7rem;
+  line-height: 1.1rem;
+  text-align: center;
+  color: var(--ground);
+  background: var(--accent);
+}
+
+/* The start-a-journal wizard. */
+.create-page h2 { font-size: 1rem; margin: 1rem 0 0; }
+.choices { display: flex; flex-direction: column; gap: 0.35rem; }
+.choice { display: flex; gap: 0.6rem; align-items: baseline; cursor: pointer; }
+.choice.off { opacity: 0.5; cursor: default; }
+.choice-words { display: flex; flex-direction: column; }
+.journal-row.start { color: var(--accent); }
+.journal-row.start.first { border-top: 1px solid var(--open-line); }
+.setup-page > .send { align-self: flex-start; }
+
+input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
+.setup-page h2 { font-size: 1rem; margin: 0.6rem 0 0; }
+.petname-form h2 { font-size: 1rem; margin: 0; }
+
+.advanced { margin: 1.5rem 0; border-top: 1px solid var(--line); }
+.advanced-head {
+  width: 100%;
+  padding: 0.6rem 0;
+  text-align: left;
+  font-weight: 600;
+  background: none;
+  border-bottom: 1px solid var(--line);
+}
+.advanced-head::after { content: " ▸"; color: var(--quiet); }
+.advanced.open > .advanced-head::after { content: " ▾"; }
+.limit-row { display: flex; gap: 0.6rem; align-items: baseline; }
+.limit-row .title-box { max-width: 8rem; }
+
+/* Search. */
+.search-page { padding: 1rem 1.25rem 3rem; max-width: 46rem; }
+.search-row { display: flex; gap: 1rem; align-items: center; margin: 1rem 0; }
+.search-box { flex: 1; font-weight: normal; }
+.search-results { display: flex; flex-direction: column; }
+.search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.result-title { color: var(--text); }
+.snippet { color: var(--quiet); font-size: 0.9rem; }
+.snippet mark { background: none; color: var(--text); font-weight: 600; }
+.search-result .meta { font-size: 0.8rem; }
+
+/* Comments sit indented under their post, with a faint line down the
+   left, so they read as the post's and not as the next post. */
+.post-body > .comments,
+.post-body > .composer,
+.post-body > .more,
+.post-body > .note {
+  margin-left: 1.5rem;
+  padding-left: 1rem;
+  border-left: 2px solid var(--open-line);
+}
+.post-body > .comments .comment:first-child { border-top: none; }
+
+/* A comment's words line up with the name above them, past the sigil. */
+.comment > .words,
+.comment > .quote,
+.comment > .composer {
+  margin-left: calc(15px + 0.35rem);
+}
+.comment > .meta { margin-bottom: 0.35rem; }
+
+/* An open post ends clearly, so the next post doesn't run into it. */
+.post.open { margin-bottom: 1.25rem; }
+.post.open > .post-body { border-bottom: 2px solid var(--open-line); }
+.close-post { display: block; margin: 0.9rem 0 0 1.5rem; font-size: 0.9rem; }
+
+/* Mentions (SPEC §12.1): the "@" picker under a text box, and names in
+   posts. */
+.writer { position: relative; }
+.mention-list {
+  position: absolute;
+  z-index: 5;
+  min-width: 16rem;
+  max-width: calc(100% - 1rem);
+  margin: 0;
+  padding: 0.3rem 0;
+  list-style: none;
+  background: var(--popup);
+  border: 1px solid var(--open-line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.mention-list li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mention-list li.on { background: var(--popup-active); }
+.mention-list .why { color: var(--quiet); font-size: 0.8rem; margin-left: auto; padding-left: 1rem; }
+.mention-list .foot {
+  color: var(--quiet);
+  font-size: 0.78rem;
+  cursor: default;
+  border-top: 1px solid var(--line);
+  margin-top: 0.25rem;
+}
+.mention-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  box-sizing: border-box;
+}
+/* A mention reads as "@Rita" on a faint tint, so a comment that starts
+   with one doesn't look like a second name line. */
+.words .mention .person {
+  white-space: nowrap;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  background: var(--accent-wash);
+}
+.words .mention .name,
+.words .mention .person.named .name { color: var(--accent); font-style: normal; }
+.words .mention .name::before { content: "@"; }
+
+/* "Open this link?" (SPEC §15): the real domain, big, then the address. */
+.link-ask {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: calc(var(--status-h) + 1rem);
+  transform: translateX(-50%);
+  width: min(32rem, calc(100% - 2rem));
+  padding: 1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--popup);
+  border: 1px solid var(--open-line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.link-ask p { margin: 0; }
+.link-host { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
+.link-url { color: var(--quiet); font: 0.85rem/1.45 ui-monospace, monospace; overflow-wrap: anywhere; }
