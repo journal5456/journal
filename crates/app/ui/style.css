@@ -797,6 +797,8 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
   bottom: 0;
   left: 0;
   width: 1.6rem;
+  /* Some WebKit versions don't stretch a button between top and bottom. */
+  height: 100%;
   border-radius: 0 0 0 var(--popup-radius);
   transition: background-color 120ms ease;
 }
