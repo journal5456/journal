@@ -25,10 +25,8 @@
   --bar-h: 3rem;
   --status-h: 1.75rem;
   --topic-h: 2.75rem;
-  /* Shape. Looks (look-*.css) change these; themes never do. */
-  --radius: 4px;
-  --popup-radius: 6px;
-  --title-font: inherit;
+  --radius: 10px;
+  --popup-radius: 12px;
 }
 
 :root[data-theme="light"] {
@@ -88,7 +86,7 @@ body {
   padding-bottom: var(--status-h);
   background: var(--ground);
   color: var(--text);
-  font: 15px/1.5 system-ui, sans-serif;
+  font: 15px/1.6 system-ui, sans-serif;
 }
 
 #status {
@@ -127,8 +125,9 @@ body {
 .invite-link {
   display: block;
   margin: 0.5rem 0;
-  padding: 0.5rem 0.7rem;
-  border-left: 2px solid var(--accent);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--accent-wash);
   font-family: ui-monospace, monospace;
   font-size: 0.85rem;
   overflow-wrap: anywhere;
@@ -209,7 +208,7 @@ input::-ms-clear { display: none; }
   background: var(--ground);
 }
 
-#journal-name { font-weight: 600; font-family: var(--title-font); }
+#journal-name { font-weight: 600; }
 
 .sort { display: flex; gap: 0.5rem; align-items: center; }
 
@@ -218,7 +217,7 @@ select {
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 0.2rem 0.4rem;
+  padding: 0.25rem 0.6rem;
   font: inherit;
 }
 
@@ -268,11 +267,21 @@ button {
   background: var(--topic-ground);
   font-size: 1.1rem;
   font-weight: 650;
-  font-family: var(--title-font);
 }
 
 .post-head {
   padding: 0.55rem 1.25rem 0.55rem 2.25rem;
+}
+
+/* Rows tint softly under the mouse. */
+.post-head, .person-post, .notice, .search-result, .menu-item, .journal-row {
+  transition: background-color 120ms ease;
+}
+.post:not(.open) > .post-head:hover,
+.person-post:hover,
+.notice:hover,
+.search-result:hover {
+  background: var(--accent-wash);
 }
 
 .post.open,
@@ -294,7 +303,6 @@ button {
 }
 
 .post.open > .post-head .title {
-  font-family: var(--title-font);
   font-size: 1.15rem;
   font-weight: 700;
 }
@@ -312,12 +320,12 @@ button {
 /* The small unread dot. It keeps its space so titles line up. */
 .dot {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   align-self: center;
 }
-.dot.unread { background: var(--accent); }
+.dot.unread { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
 
 .about, .empty { margin: 0.5rem 1.25rem 0.5rem 2.25rem; }
 
@@ -335,7 +343,9 @@ button {
 .words a { color: var(--accent); }
 .words pre {
   overflow-x: auto;
-  padding: 0.5rem 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--topic-ground);
 }
 .words code { font-size: 0.9em; }
 .words table { border-collapse: collapse; }
@@ -359,8 +369,9 @@ button {
 
 blockquote, .quote {
   margin: 0.3rem 0;
-  padding-left: 0.8rem;
-  border-left: 2px solid var(--line);
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--accent-wash);
   color: var(--quiet);
 }
 
@@ -407,10 +418,10 @@ button:focus-visible, select:focus-visible {
   width: 100%;
   font: inherit;
   color: var(--text);
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--open-line);
-  padding: 0.35rem 0;
+  background: var(--ground);
+  border: 1px solid var(--open-line);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.7rem;
   resize: vertical;
 }
 
@@ -418,7 +429,8 @@ button:focus-visible, select:focus-visible {
 
 .title-box:focus, .text-box:focus, .number-box:focus {
   outline: none;
-  border-bottom-color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
 }
 
 .form-buttons { display: flex; gap: 1rem; align-items: baseline; }
@@ -426,9 +438,14 @@ button:focus-visible, select:focus-visible {
 .send {
   color: var(--ground);
   background: var(--accent);
-  border-radius: var(--radius);
-  padding: 0.25rem 0.9rem;
+  border-radius: 999px;
+  padding: 0.3rem 1.1rem;
   font-weight: 600;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+.send:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
 }
 
 .composer .send {
@@ -460,7 +477,7 @@ button:focus-visible, select:focus-visible {
 .image-check-result { margin-left: 0.5rem; color: var(--quiet); font-size: 0.8rem; }
 .image-preferences { margin: 0.75rem 0; }
 .image-preference { display: flex; gap: 0.5rem; align-items: baseline; margin: 0.35rem 0; }
-.checked-image { display: block; max-width: min(100%, 48rem); max-height: 36rem; object-fit: contain; }
+.checked-image { display: block; border-radius: var(--radius); max-width: min(100%, 48rem); max-height: 36rem; object-fit: contain; }
 
 .question {
   display: flex;
@@ -475,8 +492,9 @@ button:focus-visible, select:focus-visible {
   gap: 1rem;
   align-items: baseline;
   font-size: 0.85rem;
-  padding-left: 0.8rem;
-  border-left: 2px solid var(--accent);
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--accent-wash);
 }
 
 .actions .link { padding: 0.2rem 0; }
@@ -527,10 +545,10 @@ button:focus-visible, select:focus-visible {
   vertical-align: middle;
   background: #f5f5f5;
   border: 1px solid var(--sigil-edge);
-  border-radius: 2px;
+  border-radius: 4px;
   overflow: hidden;
 }
-.sigil.big { width: 80px; height: 80px; border-radius: 6px; }
+.sigil.big { width: 80px; height: 80px; border-radius: 16px; box-shadow: 0 4px 14px var(--shadow); }
 .person { white-space: nowrap; }
 .person .sigil { margin-right: 0.35rem; }
 #journal-name { display: inline-flex; align-items: center; gap: 0.5rem; }
@@ -600,6 +618,7 @@ button:focus-visible, select:focus-visible {
   text-align: center;
   color: var(--ground);
   background: var(--accent);
+  font-weight: 600;
 }
 .bell-count:empty { display: none; }
 #away {
@@ -631,7 +650,8 @@ button:focus-visible, select:focus-visible {
 .seed-words {
   margin: 0.5rem 0;
   padding: 0.6rem 0.8rem;
-  border-left: 2px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-wash);
   font-family: ui-monospace, monospace;
   line-height: 1.7;
   color: var(--text);
@@ -673,6 +693,7 @@ button:focus-visible, select:focus-visible {
 .journal-row.here .journal-name { font-weight: 600; }
 .journal-row .journal-name { flex: 1; }
 .journal-new {
+  font-weight: 600;
   min-width: 1.1rem;
   padding: 0 0.3rem;
   border-radius: 0.6rem;
@@ -750,9 +771,23 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 }
 .comment > .meta { margin-bottom: 0.35rem; }
 
-/* An open post ends clearly, so the next post doesn't run into it. */
-.post.open { margin-bottom: 1.25rem; }
-.post.open > .post-body { border-bottom: 2px solid var(--open-line); }
+/* An open post floats on a round card, so the next post doesn't run
+   into it. */
+.post.open {
+  margin: 0.75rem 1rem 1.5rem;
+  border: 1px solid var(--open-line);
+  border-radius: var(--popup-radius);
+  box-shadow: 0 4px 16px var(--shadow);
+}
+.post.open > .post-head {
+  border-radius: var(--popup-radius) var(--popup-radius) 0 0;
+  padding-left: 1.25rem;
+}
+.post.open > .post-body {
+  border-bottom: none;
+  border-radius: 0 0 var(--popup-radius) var(--popup-radius);
+  padding-left: 2.1rem;
+}
 .close-post { display: block; margin: 0.9rem 0 0 1.5rem; font-size: 0.9rem; }
 
 /* Mentions (SPEC §12.1): the "@" picker under a text box, and names in
@@ -801,8 +836,8 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
    with one doesn't look like a second name line. */
 .words .mention .person {
   white-space: nowrap;
-  padding: 0 0.3rem;
-  border-radius: var(--radius);
+  padding: 0 0.45rem;
+  border-radius: 999px;
   background: var(--accent-wash);
 }
 .words .mention .name,
@@ -829,3 +864,20 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
 .link-ask p { margin: 0; }
 .link-host { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
 .link-url { color: var(--quiet); font: 0.85rem/1.45 ui-monospace, monospace; overflow-wrap: anywhere; }
+
+/* Popups fade in. The link popup is centered with a transform, so it
+   only fades and does not slide. */
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.context-menu, .journal-list, .mention-list { animation: pop-in 120ms ease-out; }
+.link-ask { animation: fade-in 120ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
