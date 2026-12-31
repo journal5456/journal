@@ -164,8 +164,8 @@ export const bringBackJournal = (id) => call("bring_back_journal", { id });
 // Names of other journals here that keep this one's key.
 export const keyKeptFor = (id) => call("key_kept_for", { id });
 export const deleteJournal = (id) => call("delete_journal", { id });
-// An invite link for `uses` people.
-export const makeInvite = (uses) => call("make_invite", { uses });
+// An invite link for `uses` people. `onlyMe` names just this computer in it.
+export const makeInvite = (uses, onlyMe) => call("make_invite", { uses, onlyMe });
 
 // Admins: topics. In `updateTopic`, leave out (undefined) what stays.
 export const createTopic = (title, description, modsOnly) =>

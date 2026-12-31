@@ -205,3 +205,43 @@ fn a_wrong_invite_secret_joins_nothing() {
         "nothing half joined"
     );
 }
+
+#[test]
+fn people_can_join_while_the_inviter_is_offline() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("alice");
+    let bob = dir.path().join("bob");
+    let carol = dir.path().join("carol");
+    let usb = dir.path().join("usb");
+    let usb = usb.to_str().unwrap();
+    for home in [&alice, &bob, &carol] {
+        run(home, &["init"]);
+    }
+    run(&alice, &["create", "RC"]);
+    let invite = run(&alice, &["RC", "invite"]);
+    run(&alice, &["RC", "export", usb]);
+    run(&bob, &["join", invite.lines().last().unwrap(), usb]);
+
+    // Alice meets Bob, makes an invite, and Bob hears of it.
+    let (server, peer) = serve(&bob);
+    run(&alice, &["RC", "sync", &peer, "--lan"]);
+    let invite = run(&alice, &["RC", "invite"]);
+    let link = invite.lines().last().unwrap();
+    run(&alice, &["RC", "sync", &peer, "--lan"]);
+
+    // Alice is off now. Only an address is given, so Bob's node ID must
+    // come from the link.
+    let (bob_node, address) = peer.split_once('@').unwrap();
+    assert!(link.contains(&format!("peer={bob_node}")), "{link}");
+    run(&carol, &["join", link, "--via", address, "--lan"]);
+    stop(server);
+    assert!(run(&carol, &["journals"]).contains("RC"));
+
+    // Alice can still name only herself, in both kinds of link.
+    for words in [["RC", "invite", "--only-me"], ["RC", "link", "--only-me"]] {
+        let said = run(&alice, &words);
+        assert_eq!(said.matches("peer=").count(), 1, "{said}");
+        assert!(!said.contains(bob_node), "{said}");
+    }
+    assert!(run(&alice, &["RC", "link"]).contains(bob_node));
+}

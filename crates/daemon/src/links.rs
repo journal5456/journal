@@ -4,6 +4,7 @@
 use journal_core::journal::JournalFacts;
 use journal_core::{Id, invite_key};
 use journal_store::JournalStore;
+use journal_sync::peers::{KnownPeer, KnownPeers};
 
 use crate::error::DaemonError;
 use crate::hex::{from_hex, id_from_hex, id_to_hex, to_hex};
@@ -12,6 +13,10 @@ use crate::write::{Writer, write_as};
 
 /// A join tries each peer a link names, one by one, so keep the list short.
 pub const MAX_LINK_PEERS: usize = 8;
+
+/// How many peers a new link names besides us. Each one that is off can
+/// make a join wait, so only a few.
+pub const LINK_OTHERS: usize = 3;
 
 /// What a journal link says (SPEC §6.6).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,28 +35,33 @@ pub struct Link {
     pub snapshot: Option<Id>,
 }
 
-/// A link to this journal with no invite, for people already in it:
-/// `jrnl:<journal>?peer=<our node>`, plus `&from=<parent>` for a fork or
-/// successor, and `&snapshot=<last part>` for a successor.
-pub fn share_link(store: &JournalStore, node: &[u8; 32]) -> String {
-    let mut link = format!("jrnl:{}?peer={}", id_to_hex(&store.id()), to_hex(node));
-    if let Some(parent) = parent_of(store) {
-        link.push_str(&format!("&from={}", id_to_hex(&parent)));
-    }
-    link.push_str(&snapshot_part(store));
-    link
+/// The peers a new link names: our node, then the few others we reach
+/// best, so people can join while we are offline (SPEC §6.6). `skip` says
+/// which ones to leave out, such as nodes you blocked.
+pub fn peers_to_name(
+    node: [u8; 32],
+    known: &KnownPeers,
+    skip: impl Fn(&[u8; 32]) -> bool,
+) -> Vec<[u8; 32]> {
+    let mut others: Vec<KnownPeer> = known
+        .all()
+        .iter()
+        .filter(|p| p.id != node && !skip(&p.id))
+        .copied()
+        .collect();
+    // This sort keeps the order of equals, so peers known longest go first.
+    others.sort_by_key(|p| p.misses);
+    let mut named = vec![node];
+    named.extend(others.iter().take(LINK_OTHERS).map(|p| p.id));
+    named
 }
 
-/// The same, naming several peers: for a web join page, whose script adds
-/// `&invite=…&entry=…` from its own link (SPEC §4.4).
+/// A link to this journal with no invite, for people already in it:
+/// `jrnl:<journal>?peer=<node>&peer=<node>`, plus `&from=<parent>` for a
+/// fork or successor, and `&snapshot=<last part>` for a successor. A web
+/// join page's script adds `&invite=…&entry=…` from its own link (SPEC §4.4).
 pub fn peers_link(store: &JournalStore, peers: &[[u8; 32]]) -> String {
-    let mut link = format!("jrnl:{}?", id_to_hex(&store.id()));
-    let named: Vec<String> = peers
-        .iter()
-        .take(MAX_LINK_PEERS)
-        .map(|p| format!("peer={}", to_hex(p)))
-        .collect();
-    link.push_str(&named.join("&"));
+    let mut link = format!("jrnl:{}?{}", id_to_hex(&store.id()), peer_parts(peers));
     if let Some(parent) = parent_of(store) {
         link.push_str(&format!("&from={}", id_to_hex(&parent)));
     }
@@ -60,8 +70,13 @@ pub fn peers_link(store: &JournalStore, peers: &[[u8; 32]]) -> String {
 }
 
 /// Make an invite for `uses` people and return its link:
-/// `jrnl:<journal>?peer=<our node>&invite=<secret>&entry=<invite entry>`.
-pub fn invite(writer: &mut Writer<'_>, uses: u16, node: &[u8; 32]) -> Result<String, DaemonError> {
+/// `jrnl:<journal>?peer=<node>&invite=<secret>&entry=<invite entry>`, with
+/// one `peer=` for each of `peers`.
+pub fn invite(
+    writer: &mut Writer<'_>,
+    uses: u16,
+    peers: &[[u8; 32]],
+) -> Result<String, DaemonError> {
     let secret = random_32()?;
     let facts = JournalFacts::InviteCreate {
         invite_pub: invite_key(&secret).public_key(),
@@ -69,9 +84,9 @@ pub fn invite(writer: &mut Writer<'_>, uses: u16, node: &[u8; 32]) -> Result<Str
     };
     let entry = write_as(writer, &facts, None)?;
     Ok(format!(
-        "jrnl:{}?peer={}&invite={}&entry={}{}",
+        "jrnl:{}?{}&invite={}&entry={}{}",
         id_to_hex(&writer.store.id()),
-        to_hex(node),
+        peer_parts(peers),
         to_hex(&secret),
         id_to_hex(&entry),
         snapshot_part(writer.store)
@@ -130,6 +145,16 @@ pub fn read_link(link: &str) -> Result<Link, DaemonError> {
     Ok(found)
 }
 
+/// `peer=<node>&peer=<node>`, for as many as a join will try.
+fn peer_parts(peers: &[[u8; 32]]) -> String {
+    let parts: Vec<String> = peers
+        .iter()
+        .take(MAX_LINK_PEERS)
+        .map(|p| format!("peer={}", to_hex(p)))
+        .collect();
+    parts.join("&")
+}
+
 fn bytes_32(hex: &str) -> Option<[u8; 32]> {
     from_hex(hex).and_then(|b| b.try_into().ok())
 }
@@ -157,6 +182,24 @@ fn parent_of(store: &JournalStore) -> Option<Id> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_link_names_us_then_the_peers_we_reach_best() {
+        let mut known = KnownPeers::new();
+        for (id, misses) in [(1, 41), (2, 0), (3, 14), (4, 0), (5, 2), (9, 0)] {
+            known.restore(KnownPeer {
+                id: [id; 32],
+                addr: None,
+                misses,
+            });
+        }
+        let us = [9; 32];
+        let named = peers_to_name(us, &known, |_| false);
+        assert_eq!(named, [us, [2; 32], [4; 32], [5; 32]]);
+        let named = peers_to_name(us, &known, |p| *p == [2; 32]);
+        assert_eq!(named, [us, [4; 32], [5; 32], [3; 32]], "2 is blocked");
+        assert_eq!(peers_to_name(us, &KnownPeers::new(), |_| false), [us]);
+    }
 
     #[test]
     fn links_name_a_few_peers_at_most() {

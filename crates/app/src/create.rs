@@ -89,7 +89,7 @@ fn first_invite(state: &AppState, id: &journal_core::Id) -> Reply<Option<String>
     };
     let local = shared_journal(state, id)?;
     let link = write_in(state, id, &local, |writer| {
-        links::invite(writer, FIRST_INVITE_USES, &node)
+        links::invite(writer, FIRST_INVITE_USES, &[node])
     })?;
     Ok(Some(link))
 }

@@ -14,7 +14,7 @@ use iroh::{Endpoint, TransportAddr};
 use journal_core::{Id, Seed, SignedEnvelope};
 use journal_daemon::blocked_nodes;
 use journal_daemon::journals::{self, folder_for};
-use journal_daemon::links::{Link, read_link, share_link};
+use journal_daemon::links::{Link, peers_link, read_link};
 use journal_daemon::node_key::node_key;
 use journal_daemon::peer::Via;
 use journal_daemon::server::{Server, start_node};
@@ -66,7 +66,7 @@ fn founded(home: &Home, private: bool) -> Id {
 fn link_to(server: &Server, id: &Id) -> Link {
     let local = server.journal(id).unwrap();
     let local = local.lock().unwrap();
-    read_link(&share_link(&local.store, &server.node().id())).unwrap()
+    read_link(&peers_link(&local.store, &[server.node().id()])).unwrap()
 }
 
 fn entries(server: &Server, id: &Id) -> usize {

@@ -10,13 +10,13 @@ pub use journal_daemon::offline::{Took, import, join};
 pub use journal_daemon::links::Link;
 
 /// A link to this journal with no invite, for people already in it.
-pub fn share_link(open: &OpenJournal, node: &[u8; 32]) -> String {
-    links::share_link(&open.store, node)
+pub fn share_link(open: &OpenJournal, peers: &[[u8; 32]]) -> String {
+    links::peers_link(&open.store, peers)
 }
 
 /// Make an invite for `uses` people and return its link.
-pub fn invite(open: &mut OpenJournal, uses: u16, node: &[u8; 32]) -> Result<String, CliError> {
-    Ok(links::invite(&mut open.writer(), uses, node)?)
+pub fn invite(open: &mut OpenJournal, uses: u16, peers: &[[u8; 32]]) -> Result<String, CliError> {
+    Ok(links::invite(&mut open.writer(), uses, peers)?)
 }
 
 /// Read a journal link.

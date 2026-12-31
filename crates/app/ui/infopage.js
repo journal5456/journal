@@ -15,7 +15,7 @@ import { ago } from "./time.js";
 import { cancelAllImageLoads, cancelAutomaticImageLoads } from "./post.js";
 
 let page = null;
-// { journal, info, sync, names, others, kept, invite, deleting } as last
+// { journal, info, sync, names, others, kept, invite, onlyMe, deleting } as last
 // loaded. `deleting` is null, or { sure } while you are asked to confirm.
 let shown = null;
 
@@ -38,8 +38,9 @@ export async function loadInfo(journal) {
   const kept = await api.keyKeptFor(journal.id);
   const same = shown?.journal?.id === journal.id;
   const invite = same ? shown.invite : null;
+  const onlyMe = same ? shown.onlyMe : false;
   const deleting = same ? shown.deleting : null;
-  shown = { journal, info, sync, names, others, kept, invite, deleting };
+  shown = { journal, info, sync, names, others, kept, invite, onlyMe, deleting };
 }
 
 export function drawInfo() {
@@ -199,7 +200,7 @@ function lineageSection(info) {
 
 function inviteSection() {
   if (!canWrite()) return [];
-  const lines = [el("p", "quiet hint", "The link names this computer, so people join through you. Others can sync with them after that.")];
+  const lines = [el("p", "quiet hint", "The link names this computer and up to 3 peers that know this journal, so people can join while you are offline.")];
   const row = el("div", "form-buttons");
   const uses = el("select");
   for (const n of [1, 5, 25]) {
@@ -207,12 +208,20 @@ function inviteSection() {
     option.value = String(n);
     uses.append(option);
   }
+  const onlyMeLabel = el("label", "show-secret");
+  const onlyMe = el("input");
+  onlyMe.type = "checkbox";
+  onlyMe.checked = shown.onlyMe;
+  onlyMe.addEventListener("change", () => {
+    shown.onlyMe = onlyMe.checked;
+  });
+  onlyMeLabel.append(onlyMe, "Name only this computer (it must be on for people to join)");
   const make = async () => {
-    shown.invite = await api.makeInvite(Number(uses.value));
+    shown.invite = await api.makeInvite(Number(uses.value), onlyMe.checked);
     drawInfo();
   };
   row.append(uses, button("send", "Make an invite", () => act(make())));
-  lines.push(row);
+  lines.push(onlyMeLabel, row);
   if (shown.invite) {
     lines.push(el("code", "invite-link", shown.invite));
     const copy = el("div", "form-buttons");

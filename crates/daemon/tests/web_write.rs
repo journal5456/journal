@@ -379,7 +379,7 @@ fn only_a_post_has_a_title_and_missing_entries_are_refused() {
 /// Then the founder's app posts, mentioning Bob. Returns both posts and Bob.
 fn bob_joins(setup: &Setup, dir: &std::path::Path) -> (Id, Id, Id) {
     let mut open = journals::open(&setup.home, "Test").unwrap();
-    let link = links::invite(&mut open.writer(), 1, &[3; 32]).unwrap();
+    let link = links::invite(&mut open.writer(), 1, &[[3; 32]]).unwrap();
     let founder_export = dir.join("founder");
     export::export(&setup.home, &open, &founder_export).unwrap();
     drop(open);

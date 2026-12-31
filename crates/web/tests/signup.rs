@@ -317,7 +317,7 @@ fn two_journals() -> TwoJournals {
     let first = journals::create_with(&home, &seed, "Open", "", knobs, None).unwrap();
     knobs.admission = Admission::Invite;
     let mut second = journals::create_with(&home, &seed, "Closed", "", knobs, None).unwrap();
-    let link = journal_daemon::links::invite(&mut second.writer(), 5, &[3; 32]).unwrap();
+    let link = journal_daemon::links::invite(&mut second.writer(), 5, &[[3; 32]]).unwrap();
     let part = |name: &str| {
         let start = link.find(&format!("{name}=")).unwrap() + name.len() + 1;
         link[start..].split('&').next().unwrap().to_string()
