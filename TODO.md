@@ -102,6 +102,10 @@ What we want:
 ## Features
 
 - A second desktop as the same person, and "I lost this device" (was step 9c).
+- Restoring your 24 words brings back your seed, not your old identities. If you
+  then join a journal, you are a new person there. The app doesn't say so, and
+  its welcome page says the words "get everything back on a new computer". Fix
+  the words in the app, or at least add a note to the docs.
 - Web: lost your browser data? Type your 24 words on the web to sign in again (SPEC §4.4).
 - App: join more journals as an identity brought over from the web. Today an import brings one journal.
 - Web: give the web pages the app's softer look (round corners, card for the open post, pill buttons).
