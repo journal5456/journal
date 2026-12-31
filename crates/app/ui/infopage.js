@@ -169,6 +169,7 @@ function peerRow(peer) {
   else if (peer.ignored_because) notes.push(`ignored for now: ${peer.ignored_because}`);
   else if (peer.blocked_us) notes.push("it blocked us for now, maybe for too many sessions at once");
   else if (peer.missed) notes.push("not answering");
+  else if (!peer.synced) notes.push("not synced with yet; it may not have this journal");
   if (notes.length) row.append(el("span", "meta", notes.join(" · ")));
   const redraw = () => act(loadInfo(shown.journal).then(drawInfo));
   row.append(blockButton(peer.node, peer.blocked_by_hand, redraw));
@@ -232,7 +233,9 @@ function inviteSection() {
     const others = shown.invite.split("peer=").length - 2;
     lines.push(el("p", "quiet hint", others > 0
       ? "Stay online for a minute or two, so your peers get this invite. They can't let people in without it."
-      : "This link names only this computer, so it must be on for people to join."));
+      : shown.onlyMe
+        ? "This link names only this computer, so it must be on for people to join."
+        : "This link names only this computer, so it must be on for people to join. None of your peers has synced this journal with you yet."));
     const copy = el("div", "form-buttons");
     copy.append(button("link", "Copy", () => act(copyText(shown.invite, "Copied. Send it to the people you invite."))));
     lines.push(copy);

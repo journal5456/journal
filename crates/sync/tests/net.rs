@@ -384,3 +384,33 @@ async fn one_endpoint_serves_many_journals() {
     client.close().await;
     server_end.close().await;
 }
+
+/// A peer that lacks our journal answers, but nothing was synced. Saying
+/// "synced" then would hide that nobody else has our posts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_without_the_journal_is_not_a_sync() {
+    let ours = mixed_forum(7, 10);
+    let other = private_forum();
+    let dir = tempfile::tempdir().unwrap();
+    let theirs = peer(
+        &other,
+        &other.entries[1..],
+        &EVERYONE,
+        &dir.path().join("b"),
+    );
+    let (server_end, _b, _router) = server(theirs).await;
+    let a: Shared = Arc::new(Mutex::new(peer(
+        &ours,
+        &ours.entries[1..],
+        &EVERYONE,
+        &dir.path().join("a"),
+    )));
+    let ending = sync_with(&endpoint().await, addr(&server_end), &a)
+        .await
+        .unwrap();
+    assert_eq!(ending, Ending::Closed);
+    let local = a.lock().unwrap();
+    assert_eq!(local.activity.last_synced, None);
+    assert!(local.activity.done_after(0).is_empty());
+    assert!(local.peers.all().iter().all(|p| !p.heard));
+}

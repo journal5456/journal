@@ -4,6 +4,11 @@ Newest first. Each release has a few highlights, then the smaller
 changes. Keep each line short. New lines go under an
 "## Unreleased" heading at the top; add it if it is missing.
 
+## Unreleased
+
+- App: no more "synced" when a peer answers but doesn't have the journal.
+  The info page now says which peers you haven't synced with.
+
 ## 0.1.2
 
 - Invite links now also name up to 3 peers you have synced with, so

@@ -341,7 +341,9 @@ async fn counted(
     };
     let ending = pump(session, local, send, recv).await;
     if let Ok(mut held) = local.lock() {
-        let worked = ending.is_ok() || session.caught_up();
+        // A peer that lacks the journal, or turns us away, ends well too
+        // (`Closed`), but nothing was synced.
+        let worked = matches!(ending, Ok(Ending::Finished)) || session.caught_up();
         held.activity.ended(worked, Instant::now());
         if worked {
             let new_entries = held.store.placed().len().saturating_sub(before);
