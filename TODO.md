@@ -3,6 +3,31 @@
 Ideas for a later release. Not part of the PLAN.md steps. Not a promise:
 things we might do, or that someone could send as a pull request.
 
+## Known bugs
+
+### An invite only works while the inviter is online
+
+Found 2026-12-30, on 0.1.1. Not fixed yet.
+
+- **See it:** make an invite in the app, close the app, then join with
+  the link on another computer. The join finds no peers, even if a web
+  gateway that holds the journal is up. (Found on a dual-boot computer:
+  the invite named the Linux side, which is off while Windows runs.)
+- **Why:** `invite()` in `crates/daemon/src/links.rs` names only our own
+  node. `share_link()` does the same. A new computer knows no other
+  peers. iroh's relays only pass data between nodes that are online;
+  they don't keep journals.
+- **Fix idea:** name our node first, then up to two known peers with the
+  fewest missed tries (not file order: the first may be long gone). Do it
+  for app and CLI invites and for share links. SPEC §6.6 already allows
+  more than one `peer=`, and joining already tries each one.
+- **Know:** the link then shows those peers' node IDs too. The web
+  gateway's app links already do this. A journal's very first invite
+  still names only us, since we know no other peers yet.
+- **Test:** join while the inviter is off and another peer is on.
+- **Until then:** add `&peer=<node ID>` to the link by hand, naming a
+  peer that is always on and has already synced the invite.
+
 ## Secrets in memory
 
 - Done: the seed, keys, passphrases, and the copies made on the way are
