@@ -27,18 +27,31 @@ design through first, since it changes SPEC §6.6.
 
 What we want:
 
-- **Make the count hold.** Ideas: a joiner's admit also names what the
-  peer has, or peers turn away joins past the count (relay policy, SPEC
-  §9.1). A changed client could skip the first, and the second differs
-  from peer to peer. Members must never flip in or out later.
-- **A way to revoke an invite** in the app and CLI. The core rules have
-  it (`invite.revoke`), and it also cancels joins the revoker had not
-  seen. People already seen joining stay.
-- **A) Invites that run out** after, say, a day or a week. An admit's
-  time is only what the joiner claims, so an old link could fake it.
-  Ideas: peers check their own clock when someone joins, or the
-  inviter's app revokes the invite when its time is up (only works once
-  that app is online).
+- **Close an invite when it is full (chosen 2026-12-30).** The inviter's
+  app counts the joins it sees. At the limit it signs `invite.revoke` by
+  itself. The people it saw stay; anyone else who used the link is out
+  on every copy after a sync, with anyone they invited. The core rules
+  do this today, in any order of arrival (tried in a throwaway test).
+  - No copy may pick "who was first" by itself: join times can be faked,
+    so a latecomer could push out the real guest.
+  - After time offline, sync first, then count. If too many got in, ask
+    the inviter whom to keep. Don't guess: a friend may have joined
+    fairly while the app was closed.
+  - The person who is out should read "This invite was already used. Ask
+    for a new one." Check they can rejoin: today a join is refused if
+    the journal is already on the computer.
+  - To decide: may a mod's or admin's app close a full invite too? The
+    rules let them, with a reason. It helps when the inviter is offline.
+- **A button to revoke an invite** in the app, and a CLI command. Same
+  entry, signed by hand.
+- **A) Invites that run out (wanted too).** Closing needs the inviter's
+  app online; this covers the time it is not. The end time goes in the
+  signed invite, and each peer checks its own clock when someone comes
+  to join. The join's own time can be faked, so don't trust it. It's not
+  perfect: a changed peer could still let someone in, so the inviter's
+  app also closes the invite once it is back. To decide: the usual time
+  (a week?), and how older versions read an invite with an end time (it
+  may need a new protocol level, SPEC §13).
 - **B) Show who invited whom.** Each admit already names its invite, and
   so its maker. The app doesn't show it. Put "invited by" on the member
   list, and list your invites with who joined by each one. Then a leaked
