@@ -3,6 +3,30 @@
 Ideas for a later release. Not part of the PLAN.md steps. Not a promise:
 things we might do, or that someone could send as a pull request.
 
+## Known bugs
+
+### An invite's use count doesn't hold for joins over the network
+
+Found 2026-12-30. Left as it is for now; decide later.
+
+- **See it:** make an invite for 1 person. Bob joins with it over the
+  network. Later, Carol joins with the same link. Both are members, on
+  everyone's copy, and stay members. Nobody is orphaned or removed.
+- **Not only at the same moment:** SPEC §6.6 accepts that two people who
+  join at once may both get in. But a network join signs its admit from
+  the link alone, with only the invite as its parent. So it never knows
+  of earlier joins, and the count is never reached, even days later.
+- **What it means:** the secret link is what keeps strangers and bots
+  out, not the count. If a link leaks, any number can join with it.
+- **What helps today:** share links in private. Probation, if it is on,
+  holds a newcomer's posts until a mod approves them. Mods can remove
+  members. The app and CLI have no way to revoke an invite.
+- **To decide:** a way to revoke an invite in the app (the core rules have
+  it, and it also cancels joins the revoker had not seen); a joiner's
+  admit that also names what the peer has; or peers that turn away
+  joins past the count (relay policy, SPEC §9.1). Members must never
+  flip in or out later. Then make SPEC §6.6 say what really happens.
+
 ## Secrets in memory
 
 - Done: the seed, keys, passphrases, and the copies made on the way are
