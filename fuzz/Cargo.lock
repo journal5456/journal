@@ -1616,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "journal-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "getrandom 0.4.3",
  "journal-core",
@@ -1628,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "journal-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bip39",
  "blake3",
@@ -1638,7 +1638,7 @@ dependencies = [
 
 [[package]]
 name = "journal-daemon"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ammonia",
  "argon2",
@@ -1670,7 +1670,7 @@ dependencies = [
 
 [[package]]
 name = "journal-store"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "journal-core",
  "rusqlite",
@@ -1679,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "journal-sync"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "getrandom 0.4.3",
  "iroh",
@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "journal-web"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "journal-core",

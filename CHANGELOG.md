@@ -4,7 +4,7 @@ Newest first. Each release has a few highlights, then the smaller
 changes. Keep each line short. New lines go under an
 "## Unreleased" heading at the top; add it if it is missing.
 
-## Unreleased
+## 0.1.2
 
 - Invite links now name up to 3 other peers too, so friends can join
   while your computer is off. You can still name only your computer.
