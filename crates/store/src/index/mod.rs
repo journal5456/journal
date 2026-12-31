@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
@@ -30,6 +30,7 @@ impl Index {
     /// Make a fresh index at `path`. Any old file there is deleted first, so
     /// we never read a database file we didn't just write (SPEC §15.3).
     pub fn create(path: &Path) -> Result<Index, StoreError> {
+        let path = &through_links(path)?;
         remove_old_files(path)?;
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_CREATE
@@ -63,6 +64,24 @@ impl Index {
     pub fn connection(&self) -> &Connection {
         &self.conn
     }
+}
+
+/// The same path with links in its folder followed. The data folder may be
+/// a link you or systemd made, but NOFOLLOW refuses any link in the path.
+/// The file itself is left as it is, so a link there is still refused.
+#[cfg(unix)]
+fn through_links(path: &Path) -> Result<PathBuf, StoreError> {
+    match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) if !folder.as_os_str().is_empty() => {
+            Ok(fs::canonicalize(folder)?.join(name))
+        }
+        _ => Ok(path.to_path_buf()),
+    }
+}
+
+#[cfg(not(unix))]
+fn through_links(path: &Path) -> Result<PathBuf, StoreError> {
+    Ok(path.to_path_buf())
 }
 
 /// Turn off SQLite features we never use, so a bug elsewhere can't use them.

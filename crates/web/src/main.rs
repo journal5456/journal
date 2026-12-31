@@ -48,7 +48,7 @@ async fn run() -> Result<(), String> {
     let mut server = Server::start(&home, Network::Internet)
         .await
         .map_err(|e| e.to_string())?;
-    for problem in &server.problems {
+    for problem in server.problems.drain(..) {
         eprintln!("not serving {problem}");
     }
     for link in &settings.journals {
@@ -123,6 +123,9 @@ async fn keep_following(home: Home, server: Arc<Mutex<Server>>, site: Arc<Site>)
             return;
         }
         let reached = server.retry_follows(&home, Instant::now()).await;
+        for problem in server.problems.drain(..) {
+            eprintln!("could not follow {problem}; giving up until a restart");
+        }
         let picked = shown_from(&server, &reached);
         for problem in &picked.problems {
             eprintln!("not showing {problem}");

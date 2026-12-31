@@ -53,6 +53,8 @@ pub struct PeerOut {
     pub node: String,
     /// The last try could not reach it.
     pub missed: bool,
+    /// We have synced this journal with it. If not, it may not have it.
+    pub synced: bool,
     /// Why we ignore it for now, if we do.
     pub ignored_because: Option<&'static str>,
     pub blocked_by_hand: bool,
@@ -79,6 +81,7 @@ pub async fn journal_info(state: State<'_, AppState>) -> Reply<InfoOut> {
         .map(|peer| PeerOut {
             node: to_hex(&peer.id),
             missed: peer.misses > 0,
+            synced: peer.heard,
             ignored_because: automatic.get(&peer.id).map(|block| why_text(block.why)),
             blocked_by_hand: blocks.is_some_and(|b| b.is_blocked_by_hand(&peer.id)),
             blocked_us: blocks.is_some_and(|b| b.blocks_us(&peer.id, Instant::now())),
