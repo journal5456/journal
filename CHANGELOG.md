@@ -8,6 +8,9 @@ changes. Keep each line short. New lines go under an
 
 - App: no more "synced" when a peer answers but doesn't have the journal.
   The info page now says which peers you haven't synced with.
+- Web: following a journal works when the data folder is a link, as it is
+  with the systemd setup in HOSTING.md. If a later try fails for good,
+  the log says why.
 
 ## 0.1.2
 

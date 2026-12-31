@@ -400,3 +400,51 @@ async fn a_bare_node_knows_your_blocks() {
     assert!(node.is_blocked(&blocked));
     node.close().await;
 }
+
+/// Systemd's `StateDirectory` with `DynamicUser` makes the data folder a
+/// link to the real one, as in HOSTING.md.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn following_works_when_the_data_folder_is_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice_home = home(&dir.path().join("alice"));
+    let id = founded(&alice_home, false);
+    let alice = start(&alice_home).await;
+    let real = dir.path().join("private");
+    fs::create_dir(&real).unwrap();
+    let linked = dir.path().join("gate");
+    std::os::unix::fs::symlink(&real, &linked).unwrap();
+    let gate_home = home(&linked);
+    let mut gate = start(&gate_home).await;
+    gate.follow(&gate_home, &link_to(&alice, &id), via(&alice))
+        .await
+        .unwrap();
+    catch_up(&alice, &gate, &id).await;
+}
+
+/// Waiting won't fix a data folder we can't write to, so it isn't tried
+/// again. That must be said, not silent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_try_that_fails_for_good_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice_home = home(&dir.path().join("alice"));
+    let id = founded(&alice_home, false);
+    let alice = start(&alice_home).await;
+    let mut link = link_to(&alice, &id);
+    link.peers.clear();
+    let gate_home = home(&dir.path().join("gate"));
+    let mut gate = start(&gate_home).await;
+    // Alice is there, but blocked for now, so the first try reaches nobody.
+    gate.node().blocks().set_by_hand([alice.node().id()].into());
+    let first = gate.follow(&gate_home, &link, via(&alice)).await;
+    assert!(matches!(first, Err(DaemonError::Network(_))), "{first:?}");
+    gate.node().blocks().set_by_hand([].into());
+
+    // A file where the journals folder should be.
+    fs::remove_dir(gate_home.journals_dir()).unwrap();
+    fs::write(gate_home.journals_dir(), "").unwrap();
+    let later = Instant::now() + LONGEST_WAIT;
+    assert!(gate.retry_follows(&gate_home, later).await.is_empty());
+    assert!(gate.unreached().is_empty(), "not tried again");
+    assert_eq!(gate.problems.len(), 1, "{:?}", gate.problems);
+}

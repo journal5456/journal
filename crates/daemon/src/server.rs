@@ -142,13 +142,19 @@ impl Server {
     }
 
     /// Try again each journal not reached yet whose wait is over at `now`.
-    /// Returns the ones now served.
+    /// Returns the ones now served. One that fails for a reason waiting
+    /// won't fix is dropped, and noted in `problems`.
     pub async fn retry_follows(&mut self, home: &Home, now: Instant) -> Vec<Id> {
         let mut reached = Vec::new();
         for waiting in self.unreached.due(now) {
             let journal = waiting.journal();
-            if self.follow(home, &waiting.link, waiting.via).await.is_ok() {
-                reached.push(journal);
+            match self.follow(home, &waiting.link, waiting.via).await {
+                Ok(()) => reached.push(journal),
+                // Still waiting.
+                Err(DaemonError::Network(_)) => {}
+                Err(error) => self
+                    .problems
+                    .push(format!("{}: {error}", digest_hex(&journal))),
             }
         }
         reached
