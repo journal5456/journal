@@ -23,6 +23,18 @@ pub fn run_sharing(home: &Home, command: Command, out: &mut impl Write) -> Resul
             let mut open = journals::open(home, &journal)?;
             let peers = peers_for_link(home, &open, only_me)?;
             let link = sharing::invite(&mut open, uses, &peers)?;
+            if peers.len() == 1 {
+                writeln!(
+                    out,
+                    "This link names only this computer: people can join while it runs serve."
+                )?;
+            } else {
+                writeln!(
+                    out,
+                    "Before you go offline, run: journal {journal} sync\n\
+                     Your peers can't let people in until they have this invite."
+                )?;
+            }
             writeln!(
                 out,
                 "Give this link to the person joining (it works {uses} time(s)):"

@@ -500,9 +500,10 @@ inside a journal (JOURNAL is its name, or the start of its ID):
   JOURNAL star POST                 (JOURNAL unstar POST takes it back)
   JOURNAL invite [--uses N] [--only-me]
                                     make an invite; prints a link to give someone.
-                                    It names you and up to 3 peers, so people can
-                                    join while you are offline; --only-me names
-                                    just this computer
+                                    It names you and up to 3 peers you have synced
+                                    with, so people can join while you are offline:
+                                    sync first, so they have the invite. --only-me
+                                    names just this computer
   JOURNAL link [--only-me]          a link with no invite, for people already in
                                     it (say, members of the journal a fork came from)
   JOURNAL export DIR                write the journal to a folder (say, a USB stick)

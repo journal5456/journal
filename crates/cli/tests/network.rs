@@ -231,6 +231,7 @@ fn people_can_join_while_the_inviter_is_offline() {
     run(&alice, &["RC", "sync", &peer, "--lan"]);
     let invite = run(&alice, &["RC", "invite"]);
     let link = invite.lines().last().unwrap();
+    assert!(invite.contains("journal RC sync"), "{invite}");
     run(&alice, &["RC", "sync", &peer, "--lan"]);
 
     // Alice is off now. Only an address is given, so Bob's node ID must
@@ -247,6 +248,7 @@ fn people_can_join_while_the_inviter_is_offline() {
         let said = run(&alice, &words);
         assert_eq!(said.matches("peer=").count(), 1, "{said}");
         assert!(!said.contains(bob_node), "{said}");
+        assert!(!said.contains("journal RC sync"), "{said}");
     }
     assert!(run(&alice, &["RC", "link"]).contains(bob_node));
 }
