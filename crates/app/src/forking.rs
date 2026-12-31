@@ -12,6 +12,7 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::commands::{JournalEntry, parse_id, shared_journal};
+use crate::info::peers_for_link;
 use crate::state::AppState;
 
 type Reply<T> = Result<T, String>;
@@ -84,10 +85,10 @@ pub async fn fork_journal(
 }
 
 fn share(state: &AppState, id: &journal_core::Id) -> Reply<Option<String>> {
-    let Some(node) = state.server().as_ref().map(|s| s.node().id()) else {
+    let shared = shared_journal(state, id)?;
+    let Some(peers) = peers_for_link(state, &shared, false)? else {
         return Ok(None);
     };
-    let shared = shared_journal(state, id)?;
     let local = shared.lock().map_err(|_| "the journal stopped working")?;
-    Ok(Some(links::share_link(&local.store, &node)))
+    Ok(Some(links::peers_link(&local.store, &peers)))
 }

@@ -205,3 +205,76 @@ fn a_wrong_invite_secret_joins_nothing() {
         "nothing half joined"
     );
 }
+
+#[test]
+fn people_can_join_while_the_inviter_is_offline() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("alice");
+    let bob = dir.path().join("bob");
+    let carol = dir.path().join("carol");
+    let usb = dir.path().join("usb");
+    let usb = usb.to_str().unwrap();
+    for home in [&alice, &bob, &carol] {
+        run(home, &["init"]);
+    }
+    run(&alice, &["create", "RC"]);
+    let invite = run(&alice, &["RC", "invite"]);
+    run(&alice, &["RC", "export", usb]);
+    run(&bob, &["join", invite.lines().last().unwrap(), usb]);
+
+    // Someone told Alice of a peer that isn't there.
+    let made_up = "0a".repeat(32);
+    std::fs::write(peers_file(&alice), format!("{made_up} 0\n")).unwrap();
+
+    // Alice meets Bob, makes an invite, and Bob hears of it.
+    let (server, peer) = serve(&bob);
+    run(&alice, &["RC", "sync", &peer, "--lan"]);
+    let invite = run(&alice, &["RC", "invite"]);
+    let link = invite.lines().last().unwrap();
+    assert!(invite.contains("journal RC sync"), "{invite}");
+    run(&alice, &["RC", "sync", &peer, "--lan"]);
+
+    // Alice is off now. Only an address is given, so Bob's node ID must
+    // come from the link.
+    let (bob_node, address) = peer.split_once('@').unwrap();
+    assert!(link.contains(&format!("peer={bob_node}")), "{link}");
+    assert!(!link.contains(&made_up), "{link}");
+    run(&carol, &["join", link, "--via", address, "--lan"]);
+    stop(server);
+    assert!(run(&carol, &["journals"]).contains("RC"));
+
+    // Alice can still name only herself, in both kinds of link.
+    for words in [["RC", "invite", "--only-me"], ["RC", "link", "--only-me"]] {
+        let said = run(&alice, &words);
+        assert_eq!(said.matches("peer=").count(), 1, "{said}");
+        assert!(!said.contains(bob_node), "{said}");
+        assert!(!said.contains("journal RC sync"), "{said}");
+    }
+    assert!(run(&alice, &["RC", "link"]).contains(bob_node));
+}
+
+/// Links name several peers now, so one that is off must not hide what a
+/// peer that answered said.
+#[test]
+fn a_refused_join_says_so_even_if_another_peer_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("alice");
+    let bob = dir.path().join("bob");
+    run(&alice, &["init"]);
+    run(&bob, &["init"]);
+    run(&alice, &["create", "Club", "--private"]);
+    let invite = run(&alice, &["Club", "invite"]);
+    let link = invite.lines().last().unwrap();
+    let (journal, _) = link.split_once("&entry=").unwrap();
+    // An invite entry nobody has, and a second peer nobody can reach.
+    let bad = format!(
+        "{journal}&entry=01{}&peer={}",
+        "ab".repeat(32),
+        "0a".repeat(32)
+    );
+
+    let (server, peer) = serve(&alice);
+    let said = run_failing(&bob, &["join", &bad, "--via", &peer, "--lan"]);
+    stop(server);
+    assert!(said.contains("won't share this journal"), "{said}");
+}

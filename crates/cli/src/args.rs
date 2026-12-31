@@ -88,10 +88,13 @@ pub enum Command {
     Invite {
         journal: String,
         uses: u16,
+        /// Name only this computer in the link.
+        only_me: bool,
     },
     /// A link with no invite, for people already in the journal.
     ShareLink {
         journal: String,
+        only_me: bool,
     },
     Export {
         journal: String,
@@ -208,6 +211,7 @@ pub fn parse(words: &[String]) -> Result<Typed, CliError> {
     let reveal = take_flag(&mut words, "--reveal");
     let lan = take_flag(&mut words, "--lan");
     let private = take_flag(&mut words, "--private");
+    let only_me = take_flag(&mut words, "--only-me");
     let sure = take_flag(&mut words, "--sure");
     let delete_words = take_flag(&mut words, "--delete-my-words");
     let via = take_value(&mut words, "--via")?;
@@ -334,9 +338,11 @@ pub fn parse(words: &[String]) -> Result<Typed, CliError> {
         [journal, "invite"] => Command::Invite {
             journal: journal.to_string(),
             uses,
+            only_me,
         },
         [journal, "link"] => Command::ShareLink {
             journal: journal.to_string(),
+            only_me,
         },
         [journal, "export", dir] => Command::Export {
             journal: journal.to_string(),
@@ -492,8 +498,13 @@ inside a journal (JOURNAL is its name, or the start of its ID):
   JOURNAL edit ID [--title TITLE] [--text TEXT]
   JOURNAL delete ID
   JOURNAL star POST                 (JOURNAL unstar POST takes it back)
-  JOURNAL invite [--uses N]         make an invite; prints a link to give someone
-  JOURNAL link                      a link with no invite, for people already in
+  JOURNAL invite [--uses N] [--only-me]
+                                    make an invite; prints a link to give someone.
+                                    It names you and up to 3 peers you have synced
+                                    with, so people can join while you are offline:
+                                    sync first, so they have the invite. --only-me
+                                    names just this computer
+  JOURNAL link [--only-me]          a link with no invite, for people already in
                                     it (say, members of the journal a fork came from)
   JOURNAL export DIR                write the journal to a folder (say, a USB stick)
   JOURNAL sync [PEER...] [--lan]    sync once with these peers (NODE_ID or

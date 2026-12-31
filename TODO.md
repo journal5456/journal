@@ -5,28 +5,68 @@ things we might do, or that someone could send as a pull request.
 
 ## Known bugs
 
-### An invite only works while the inviter is online
+### An invite's use count doesn't hold for joins over the network
 
-Found 2026-12-30, on 0.1.1. Not fixed yet.
+Found 2026-12-30. Not fixed yet. Next up, in its own branch: talk the
+design through first, since it changes SPEC §6.6.
 
-- **See it:** make an invite in the app, close the app, then join with
-  the link on another computer. The join finds no peers, even if a web
-  gateway that holds the journal is up. (Found on a dual-boot computer:
-  the invite named the Linux side, which is off while Windows runs.)
-- **Why:** `invite()` in `crates/daemon/src/links.rs` names only our own
-  node. `share_link()` does the same. A new computer knows no other
-  peers. iroh's relays only pass data between nodes that are online;
-  they don't keep journals.
-- **Fix idea:** name our node first, then up to two known peers with the
-  fewest missed tries (not file order: the first may be long gone). Do it
-  for app and CLI invites and for share links. SPEC §6.6 already allows
-  more than one `peer=`, and joining already tries each one.
-- **Know:** the link then shows those peers' node IDs too. The web
-  gateway's app links already do this. A journal's very first invite
-  still names only us, since we know no other peers yet.
-- **Test:** join while the inviter is off and another peer is on.
-- **Until then:** add `&peer=<node ID>` to the link by hand, naming a
-  peer that is always on and has already synced the invite.
+- **See it:** make an invite for 1 person. Bob joins with it over the
+  network. Later, Carol joins with the same link. Both are members, on
+  everyone's copy, and stay members. Nobody is orphaned or removed.
+- **Not only at the same moment:** SPEC §6.6 accepts that two people who
+  join at once may both get in. But a network join signs its admit from
+  the link alone, with only the invite as its parent. So it never knows
+  of earlier joins, and the count is never reached, even days later.
+- **What it means:** the secret link is what keeps strangers and bots
+  out, not the count. Anyone who has a link can join with any number of
+  new identities, or pass it on. Nobody has to be offline for this, and
+  someone without the link still can't get in.
+- **What helps today:** share links in private. Probation, if it is on,
+  holds a newcomer's posts until a mod approves them. Mods can remove
+  members. The app and CLI have no way to revoke an invite.
+
+What we want:
+
+- **Close an invite when it is full (chosen 2026-12-30).** The inviter's
+  app counts the joins it sees. At the limit it signs `invite.revoke` by
+  itself. The people it saw stay; anyone else who used the link is out
+  on every copy after a sync, with anyone they invited. The core rules
+  do this today, in any order of arrival (tried in a throwaway test).
+  - No copy may pick "who was first" by itself: join times can be faked,
+    so a latecomer could push out the real guest.
+  - After time offline, sync first, then count. If too many got in, ask
+    the inviter whom to keep. Don't guess: a friend may have joined
+    fairly while the app was closed.
+  - The person who is out should read "This invite was already used. Ask
+    for a new one." Check they can rejoin: today a join is refused if
+    the journal is already on the computer.
+  - Mods' and admins' apps close a full invite too. The rules let them,
+    with a reason, and then it doesn't all hang on the inviter's app. A
+    web gateway can't, and shouldn't hold a mod's key to do it.
+- **A button to revoke an invite** in the app, and a CLI command. Same
+  entry, signed by hand.
+- **A) Invites that run out (wanted too).** Closing needs the inviter's
+  app online; this covers the time it is not. The end time goes in the
+  signed invite, and each peer checks its own clock when someone comes
+  to join. The join's own time can be faked, so don't trust it. It's not
+  perfect: a changed peer could still let someone in, so the inviter's
+  app also closes the invite once it is back. A week by default, with a
+  choice of a day, a week, or a month. To decide: how older versions
+  read an invite with an end time (it may need a new protocol level,
+  SPEC §13).
+- **Build order:** close when full and the revoke button, then B, then A.
+  Closing needs no new format; an end time does.
+- **B) Show who invited whom.** Each admit already names its invite, and
+  so its maker. The app doesn't show it. Put "invited by" on the member
+  list, and list your invites with who joined by each one. Then a leaked
+  link is easy to spot.
+- **C) Write down how to remove an invite tree.** This is built (SPEC
+  §6.2, branch revoke): on a member, choose Remove, then tick "Also
+  remove everyone who joined through their invites". It goes all the way
+  down, can hide their posts too, and also stops that member's invites.
+  It skips mods and admins and everyone below them. Still missing: help
+  text for people, a CLI command, and a way to remove everyone who came
+  in by one leaked link, which matters when an admin made it.
 
 ## Secrets in memory
 

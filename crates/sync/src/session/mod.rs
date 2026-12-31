@@ -381,6 +381,7 @@ impl Session {
     /// we know for this journal (SPEC §14.2). Never their own ID, or ours.
     fn share_peers(&self, local: &mut Local) -> Message {
         local.peers.add(self.nodes.theirs, None);
+        local.peers.heard_from(&self.nodes.theirs);
         let nodes = local
             .peers
             .ids()

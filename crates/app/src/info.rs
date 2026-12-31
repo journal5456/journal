@@ -8,12 +8,14 @@ use journal_core::journal::Images;
 use journal_daemon::hex::to_hex;
 use journal_daemon::links;
 use journal_daemon::sign::now_ms;
+use journal_sync::net::Shared;
+use journal_sync::peers::KnownPeers;
 use serde::Serialize;
 use tauri::State;
 
 use crate::blocking::why_text;
 use crate::state::AppState;
-use crate::writes::write_open;
+use crate::writes::write_in;
 
 type Reply<T> = Result<T, String>;
 
@@ -91,17 +93,49 @@ pub async fn journal_info(state: State<'_, AppState>) -> Reply<InfoOut> {
     })
 }
 
-/// A link that lets `uses` people join. It names this computer, so they
-/// can reach you to join.
+/// A link that lets `uses` people join. It names this computer and a few
+/// peers, so they can join while you are offline. With `only_me` it names
+/// just this computer.
 #[tauri::command]
-pub async fn make_invite(state: State<'_, AppState>, uses: u16) -> Reply<String> {
+pub async fn make_invite(state: State<'_, AppState>, uses: u16, only_me: bool) -> Reply<String> {
     if uses == 0 || uses > MAX_USES {
         return Err(format!("an invite is for 1 to {MAX_USES} people"));
     }
-    let node = state
-        .server()
-        .as_ref()
-        .map(|s| s.node().id())
+    let (id, local) = {
+        let slot = state.slot();
+        let opened = slot.as_ref().ok_or("no journal is open")?;
+        (opened.id, opened.local.clone())
+    };
+    let peers = peers_for_link(&state, &local, only_me)?
         .ok_or("sync isn't running, so no one could join through you")?;
-    write_open(&state, |writer| links::invite(writer, uses, &node))
+    let link = write_in(&state, &id, &local, |writer| {
+        links::invite(writer, uses, &peers)
+    })?;
+    // A peer can't let anyone in until it has the invite, and a private
+    // journal has no gossip to carry it.
+    if let Some(server) = state.server().as_ref() {
+        server.node().sync_soon(&id);
+    }
+    Ok(link)
+}
+
+/// The peers a new link names: us, and a few others unless `only_me`.
+/// None if sync isn't running.
+pub(crate) fn peers_for_link(
+    state: &AppState,
+    local: &Shared,
+    only_me: bool,
+) -> Reply<Option<Vec<[u8; 32]>>> {
+    let known = if only_me {
+        KnownPeers::new()
+    } else {
+        let local = local.lock().map_err(|_| "the journal stopped working")?;
+        local.peers.clone()
+    };
+    let server = state.server();
+    let Some(node) = server.as_ref().map(|s| s.node()) else {
+        return Ok(None);
+    };
+    let peers = links::peers_to_name(node.id(), &known, |p| node.is_blocked(p));
+    Ok(Some(peers))
 }

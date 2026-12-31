@@ -396,7 +396,7 @@ fn second_journal(setup: &Setup, admission: Admission) -> Local {
 /// The founder makes an invite: its secret and its entry.
 fn make_invite(local: &mut Local) -> ([u8; 32], Id) {
     let mut writer = journal_daemon::write::writer_for(local).unwrap();
-    let link = journal_daemon::links::invite(&mut writer, 5, &[3; 32]).unwrap();
+    let link = journal_daemon::links::invite(&mut writer, 5, &[[3; 32]]).unwrap();
     let part = |name: &str| {
         let start = link.find(&format!("{name}=")).unwrap() + name.len() + 1;
         link[start..].split('&').next().unwrap().to_string()

@@ -43,7 +43,7 @@ pub const IN_JOURNAL: &[(&str, &str, Option<Hint>)] = &[
     ("delete", "delete ID", Some(Hint::Id)),
     ("star", "star POST", Some(Hint::Post)),
     ("unstar", "unstar POST", Some(Hint::Post)),
-    ("invite", "invite [--uses N]", None),
+    ("invite", "invite [--uses N] [--only-me]", None),
     ("archive", "archive [--successor ID]", None),
     ("link", "link", None),
     ("export", "export DIR", Some(Hint::Dir)),

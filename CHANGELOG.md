@@ -4,6 +4,14 @@ Newest first. Each release has a few highlights, then the smaller
 changes. Keep each line short. New lines go under an
 "## Unreleased" heading at the top; add it if it is missing.
 
+## 0.1.2
+
+- Invite links now also name up to 3 peers you have synced with, so
+  friends can join while your computer is off. You can still name only your computer.
+- If a join fails, it now tells you what a peer said, even if other
+  peers were off.
+- Updated the library that cleans the HTML in posts.
+
 ## 0.1.1
 
 - App: a softer look, with round corners, a card for the open post,
