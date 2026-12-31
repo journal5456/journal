@@ -214,6 +214,11 @@ function inviteSection() {
   onlyMe.checked = shown.onlyMe;
   onlyMe.addEventListener("change", () => {
     shown.onlyMe = onlyMe.checked;
+    // The link on screen was made the other way: don't let it be copied.
+    if (shown.invite) {
+      shown.invite = null;
+      drawInfo();
+    }
   });
   onlyMeLabel.append(onlyMe, "Name only this computer (it must be on for people to join)");
   const make = async () => {
