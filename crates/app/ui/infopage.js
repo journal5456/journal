@@ -200,7 +200,7 @@ function lineageSection(info) {
 
 function inviteSection() {
   if (!canWrite()) return [];
-  const lines = [el("p", "quiet hint", "The link names this computer and up to 3 peers that know this journal, so people can join while you are offline.")];
+  const lines = [el("p", "quiet hint", "The link names this computer and up to 3 peers you have synced with, so people can join while you are offline.")];
   const row = el("div", "form-buttons");
   const uses = el("select");
   for (const n of [1, 5, 25]) {
@@ -224,6 +224,10 @@ function inviteSection() {
   lines.push(onlyMeLabel, row);
   if (shown.invite) {
     lines.push(el("code", "invite-link", shown.invite));
+    const others = shown.invite.split("peer=").length - 2;
+    lines.push(el("p", "quiet hint", others > 0
+      ? "Stay online for a minute or two, so your peers get this invite. They can't let people in without it."
+      : "This link names only this computer, so it must be on for people to join."));
     const copy = el("div", "form-buttons");
     copy.append(button("link", "Copy", () => act(copyText(shown.invite, "Copied. Send it to the people you invite."))));
     lines.push(copy);

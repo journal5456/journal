@@ -108,9 +108,15 @@ pub async fn make_invite(state: State<'_, AppState>, uses: u16, only_me: bool) -
     };
     let peers = peers_for_link(&state, &local, only_me)?
         .ok_or("sync isn't running, so no one could join through you")?;
-    write_in(&state, &id, &local, |writer| {
+    let link = write_in(&state, &id, &local, |writer| {
         links::invite(writer, uses, &peers)
-    })
+    })?;
+    // A peer can't let anyone in until it has the invite, and a private
+    // journal has no gossip to carry it.
+    if let Some(server) = state.server().as_ref() {
+        server.node().sync_soon(&id);
+    }
+    Ok(link)
 }
 
 /// The peers a new link names: us, and a few others unless `only_me`.
