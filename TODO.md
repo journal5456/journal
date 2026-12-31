@@ -7,7 +7,8 @@ things we might do, or that someone could send as a pull request.
 
 ### An invite's use count doesn't hold for joins over the network
 
-Found 2026-12-30. Left as it is for now; decide later.
+Found 2026-12-30. Not fixed yet. Next up, in its own branch: talk the
+design through first, since it changes SPEC §6.6.
 
 - **See it:** make an invite for 1 person. Bob joins with it over the
   network. Later, Carol joins with the same link. Both are members, on
@@ -17,15 +18,38 @@ Found 2026-12-30. Left as it is for now; decide later.
   the link alone, with only the invite as its parent. So it never knows
   of earlier joins, and the count is never reached, even days later.
 - **What it means:** the secret link is what keeps strangers and bots
-  out, not the count. If a link leaks, any number can join with it.
+  out, not the count. Anyone who has a link can join with any number of
+  new identities, or pass it on. Nobody has to be offline for this, and
+  someone without the link still can't get in.
 - **What helps today:** share links in private. Probation, if it is on,
   holds a newcomer's posts until a mod approves them. Mods can remove
   members. The app and CLI have no way to revoke an invite.
-- **To decide:** a way to revoke an invite in the app (the core rules have
-  it, and it also cancels joins the revoker had not seen); a joiner's
-  admit that also names what the peer has; or peers that turn away
-  joins past the count (relay policy, SPEC §9.1). Members must never
-  flip in or out later. Then make SPEC §6.6 say what really happens.
+
+What we want:
+
+- **Make the count hold.** Ideas: a joiner's admit also names what the
+  peer has, or peers turn away joins past the count (relay policy, SPEC
+  §9.1). A changed client could skip the first, and the second differs
+  from peer to peer. Members must never flip in or out later.
+- **A way to revoke an invite** in the app and CLI. The core rules have
+  it (`invite.revoke`), and it also cancels joins the revoker had not
+  seen. People already seen joining stay.
+- **A) Invites that run out** after, say, a day or a week. An admit's
+  time is only what the joiner claims, so an old link could fake it.
+  Ideas: peers check their own clock when someone joins, or the
+  inviter's app revokes the invite when its time is up (only works once
+  that app is online).
+- **B) Show who invited whom.** Each admit already names its invite, and
+  so its maker. The app doesn't show it. Put "invited by" on the member
+  list, and list your invites with who joined by each one. Then a leaked
+  link is easy to spot.
+- **C) Write down how to remove an invite tree.** This is built (SPEC
+  §6.2, branch revoke): on a member, choose Remove, then tick "Also
+  remove everyone who joined through their invites". It goes all the way
+  down, can hide their posts too, and also stops that member's invites.
+  It skips mods and admins and everyone below them. Still missing: help
+  text for people, a CLI command, and a way to remove everyone who came
+  in by one leaked link, which matters when an admin made it.
 
 ## Secrets in memory
 
