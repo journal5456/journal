@@ -40,8 +40,9 @@ What we want:
   - The person who is out should read "This invite was already used. Ask
     for a new one." Check they can rejoin: today a join is refused if
     the journal is already on the computer.
-  - To decide: may a mod's or admin's app close a full invite too? The
-    rules let them, with a reason. It helps when the inviter is offline.
+  - Mods' and admins' apps close a full invite too. The rules let them,
+    with a reason, and then it doesn't all hang on the inviter's app. A
+    web gateway can't, and shouldn't hold a mod's key to do it.
 - **A button to revoke an invite** in the app, and a CLI command. Same
   entry, signed by hand.
 - **A) Invites that run out (wanted too).** Closing needs the inviter's
@@ -49,9 +50,12 @@ What we want:
   signed invite, and each peer checks its own clock when someone comes
   to join. The join's own time can be faked, so don't trust it. It's not
   perfect: a changed peer could still let someone in, so the inviter's
-  app also closes the invite once it is back. To decide: the usual time
-  (a week?), and how older versions read an invite with an end time (it
-  may need a new protocol level, SPEC §13).
+  app also closes the invite once it is back. A week by default, with a
+  choice of a day, a week, or a month. To decide: how older versions
+  read an invite with an end time (it may need a new protocol level,
+  SPEC §13).
+- **Build order:** close when full and the revoke button, then B, then A.
+  Closing needs no new format; an end time does.
 - **B) Show who invited whom.** Each admit already names its invite, and
   so its maker. The app doesn't show it. Put "invited by" on the member
   list, and list your invites with who joined by each one. Then a leaked
