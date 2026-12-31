@@ -250,3 +250,29 @@ fn people_can_join_while_the_inviter_is_offline() {
     }
     assert!(run(&alice, &["RC", "link"]).contains(bob_node));
 }
+
+/// Links name several peers now, so one that is off must not hide what a
+/// peer that answered said.
+#[test]
+fn a_refused_join_says_so_even_if_another_peer_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let alice = dir.path().join("alice");
+    let bob = dir.path().join("bob");
+    run(&alice, &["init"]);
+    run(&bob, &["init"]);
+    run(&alice, &["create", "Club", "--private"]);
+    let invite = run(&alice, &["Club", "invite"]);
+    let link = invite.lines().last().unwrap();
+    let (journal, _) = link.split_once("&entry=").unwrap();
+    // An invite entry nobody has, and a second peer nobody can reach.
+    let bad = format!(
+        "{journal}&entry=01{}&peer={}",
+        "ab".repeat(32),
+        "0a".repeat(32)
+    );
+
+    let (server, peer) = serve(&alice);
+    let said = run_failing(&bob, &["join", &bad, "--via", &peer, "--lan"]);
+    stop(server);
+    assert!(said.contains("won't share this journal"), "{said}");
+}

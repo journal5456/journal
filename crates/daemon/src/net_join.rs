@@ -15,7 +15,7 @@ use journal_core::{Id, Seed, SignedEnvelope, invite_key};
 use journal_store::{IdentityStore, JournalStore};
 use journal_sync::activity::Activity;
 use journal_sync::join::{JoinLogin, Start};
-use journal_sync::net::{Ending, Shared};
+use journal_sync::net::{Ending, NetError, Shared};
 use journal_sync::peers::KnownPeers;
 use journal_sync::session::{Local, Me};
 
@@ -26,6 +26,7 @@ use crate::journals::{folder_for, my_ids};
 use crate::known_peers;
 use crate::links::{Link, read_link};
 use crate::me::{self, MyIdentity};
+use crate::node::NodeError;
 use crate::peer::Via;
 use crate::sign::{Draft, sign_draft};
 
@@ -151,15 +152,29 @@ pub(crate) async fn fetch_from_any(
         return Err(DaemonError::NoPeersInLink);
     }
     let mut last = "every peer in the link is blocked".to_string();
+    // What a peer said beats "no answer" from the others.
+    let mut said: Option<String> = None;
     for peer in peers.iter().filter(|p| !node.is_blocked(&p.id)) {
         let fetched = tokio::time::timeout(FETCH_TIME, node.fetch_start(peer, journal, login));
         match fetched.await {
             Ok(Ok(start)) => return Ok((start, *peer)),
+            Ok(Err(error)) if answered(&error) => said = said.or(Some(error.to_string())),
             Ok(Err(error)) => last = error.to_string(),
             Err(_) => last = "no peer in the link answered; is one of them online?".to_string(),
         }
     }
-    Err(DaemonError::Network(last))
+    Err(DaemonError::Network(said.unwrap_or(last)))
+}
+
+/// Did the peer answer us, even if only to say no?
+fn answered(error: &NodeError) -> bool {
+    match error {
+        NodeError::Bind(_) | NodeError::BadNodeId => false,
+        NodeError::Net(error) => !matches!(
+            error,
+            NetError::Connect(_) | NetError::Stream(_) | NetError::TimedOut
+        ),
+    }
 }
 
 /// Our copy of a journal, from the start a peer sent.

@@ -8,6 +8,8 @@ changes. Keep each line short. New lines go under an
 
 - Invite links now also name up to 3 peers you have synced with, so
   friends can join while your computer is off. You can still name only your computer.
+- If a join fails, it now tells you what a peer said, even if other
+  peers were off.
 - Updated the library that cleans the HTML in posts.
 
 ## 0.1.1
