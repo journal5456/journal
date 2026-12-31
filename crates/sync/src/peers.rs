@@ -18,6 +18,9 @@ pub struct KnownPeer {
     pub addr: Option<SocketAddr>,
     /// Failed tries since the last success.
     pub misses: u8,
+    /// We have synced this journal with it, whoever called. False for one
+    /// we were only told about: it may be gone, or made up.
+    pub heard: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,6 +49,7 @@ impl KnownPeers {
             id,
             addr,
             misses: 0,
+            heard: false,
         });
         true
     }
@@ -54,6 +58,13 @@ impl KnownPeers {
     pub fn reached(&mut self, id: &Peer) {
         if let Some(known) = self.list.iter_mut().find(|p| p.id == *id) {
             known.misses = 0;
+        }
+    }
+
+    /// We are syncing this journal with this peer now.
+    pub fn heard_from(&mut self, id: &Peer) {
+        if let Some(known) = self.list.iter_mut().find(|p| p.id == *id) {
+            known.heard = true;
         }
     }
 
@@ -95,12 +106,13 @@ impl KnownPeers {
         self.list.iter().map(|p| p.id).collect()
     }
 
-    /// Put back one read from disk, misses and all.
+    /// Put back one read from disk, just as it was.
     pub fn restore(&mut self, peer: KnownPeer) {
         if self.add(peer.id, peer.addr)
             && let Some(known) = self.list.iter_mut().find(|p| p.id == peer.id)
         {
             known.misses = peer.misses;
+            known.heard = peer.heard;
         }
     }
 }

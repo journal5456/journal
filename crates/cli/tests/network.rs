@@ -222,6 +222,10 @@ fn people_can_join_while_the_inviter_is_offline() {
     run(&alice, &["RC", "export", usb]);
     run(&bob, &["join", invite.lines().last().unwrap(), usb]);
 
+    // Someone told Alice of a peer that isn't there.
+    let made_up = "0a".repeat(32);
+    std::fs::write(peers_file(&alice), format!("{made_up} 0\n")).unwrap();
+
     // Alice meets Bob, makes an invite, and Bob hears of it.
     let (server, peer) = serve(&bob);
     run(&alice, &["RC", "sync", &peer, "--lan"]);
@@ -233,6 +237,7 @@ fn people_can_join_while_the_inviter_is_offline() {
     // come from the link.
     let (bob_node, address) = peer.split_once('@').unwrap();
     assert!(link.contains(&format!("peer={bob_node}")), "{link}");
+    assert!(!link.contains(&made_up), "{link}");
     run(&carol, &["join", link, "--via", address, "--lan"]);
     stop(server);
     assert!(run(&carol, &["journals"]).contains("RC"));

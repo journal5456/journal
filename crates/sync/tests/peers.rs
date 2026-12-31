@@ -76,13 +76,17 @@ fn restored_peers_keep_their_misses() {
         id: peer(1),
         addr: None,
         misses: 2,
+        heard: false,
     });
     known.restore(KnownPeer {
         id: peer(2),
         addr: None,
         misses: 50,
+        heard: true,
     });
     assert_eq!(known.ids(), vec![peer(1), peer(2)], "nobody is dropped");
     assert_eq!(known.all()[1].misses, 50);
     assert_eq!(known.missed(&peer(1)), 3);
+    let heard: Vec<bool> = known.all().iter().map(|p| p.heard).collect();
+    assert_eq!(heard, [false, true]);
 }

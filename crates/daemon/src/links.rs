@@ -35,9 +35,10 @@ pub struct Link {
     pub snapshot: Option<Id>,
 }
 
-/// The peers a new link names: our node, then the few others we reach
-/// best, so people can join while we are offline (SPEC §6.6). `skip` says
-/// which ones to leave out, such as nodes you blocked.
+/// The peers a new link names: our node, then up to `LINK_OTHERS` more we
+/// have synced with, those we reach best first, so people can join while
+/// we are offline (SPEC §6.6). `skip` says which ones to leave out, such as
+/// nodes you blocked.
 pub fn peers_to_name(
     node: [u8; 32],
     known: &KnownPeers,
@@ -46,7 +47,7 @@ pub fn peers_to_name(
     let mut others: Vec<KnownPeer> = known
         .all()
         .iter()
-        .filter(|p| p.id != node && !skip(&p.id))
+        .filter(|p| p.heard && p.id != node && !skip(&p.id))
         .copied()
         .collect();
     // This sort keeps the order of equals, so peers known longest go first.
@@ -186,11 +187,13 @@ mod tests {
     #[test]
     fn a_new_link_names_us_then_the_peers_we_reach_best() {
         let mut known = KnownPeers::new();
-        for (id, misses) in [(1, 41), (2, 0), (3, 14), (4, 0), (5, 2), (9, 0)] {
+        // 6 was only told to us: no misses, but no sync with it either.
+        for (id, misses) in [(6, 0), (1, 41), (2, 0), (3, 14), (4, 0), (5, 2), (9, 0)] {
             known.restore(KnownPeer {
                 id: [id; 32],
                 addr: None,
                 misses,
+                heard: id != 6,
             });
         }
         let us = [9; 32];
@@ -198,6 +201,13 @@ mod tests {
         assert_eq!(named, [us, [2; 32], [4; 32], [5; 32]]);
         let named = peers_to_name(us, &known, |p| *p == [2; 32]);
         assert_eq!(named, [us, [4; 32], [5; 32], [3; 32]], "2 is blocked");
+
+        // Fewer than 3 is fine: never fill up with ones we only heard of.
+        let mut known = KnownPeers::new();
+        known.add([6; 32], None);
+        known.add([2; 32], None);
+        known.heard_from(&[2; 32]);
+        assert_eq!(peers_to_name(us, &known, |_| false), [us, [2; 32]]);
         assert_eq!(peers_to_name(us, &KnownPeers::new(), |_| false), [us]);
     }
 

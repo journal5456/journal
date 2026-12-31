@@ -6,8 +6,8 @@ changes. Keep each line short. New lines go under an
 
 ## 0.1.2
 
-- Invite links now name up to 3 other peers too, so friends can join
-  while your computer is off. You can still name only your computer.
+- Invite links now also name up to 3 peers you have synced with, so
+  friends can join while your computer is off. You can still name only your computer.
 - Updated the library that cleans the HTML in posts.
 
 ## 0.1.1
