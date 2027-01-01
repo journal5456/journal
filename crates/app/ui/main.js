@@ -15,6 +15,8 @@ import { button } from "./dom.js";
 import * as setup from "./setuppage.js";
 import * as create from "./createpage.js";
 import * as joining from "./joinpage.js";
+import * as linkOther from "./linkcomputer.js";
+import * as linkHere from "./linkpage.js";
 import * as forking from "./forkpage.js";
 import * as finder from "./searchpage.js";
 import * as waits from "./waitingpage.js";
@@ -80,6 +82,8 @@ async function start() {
   setup.setUp(page);
   create.setUp(page);
   joining.setUp(page);
+  linkHere.setUp(page);
+  linkOther.setUp(page);
   forking.setUp(page);
   finder.setUp(page);
   waits.setUp(page);
@@ -98,27 +102,31 @@ async function start() {
   hooks.forkJournal = (parent) => forkJournal(parent).catch(report);
   hooks.startJournal = startJournal;
   hooks.joinJournal = joinJournal;
+  hooks.addJournals = () => addJournals().catch(report);
   hooks.openJournal = openJournal;
   hooks.openPutAway = () => openPutAway().catch(report);
   hooks.closePutAway = closePage;
   document.getElementById("bar-right").prepend(waitingNode, searchButton(), bell);
   document.getElementById("bar-right").append(youButton);
+  await api.onLinkedJournals((name) => linkedNews(name).catch(report));
   await begin();
 }
 
 // Set up your seed if there is none yet, then open your first journal.
 async function begin() {
   const seed = await api.seedState();
-  if (seed === "none") {
+  state.linked = seed === "linked";
+  if (seed === "none" || seed === "linking") {
     setOpening(false);
-    setup.startSetup(() => begin().catch(report));
+    setup.startSetup(() => begin().catch(report), seed === "linking");
     return;
   }
   if (seed === "plain") offerProtect();
   const all = await api.journals();
   if (all.length === 0) {
     setOpening(false);
-    drawEmpty(seed);
+    if (state.linked) drawOnTheirWay(await api.linkWaiting());
+    else drawEmpty(seed);
     return;
   }
   const start = all.find((journal) => journal.last) ?? all[0];
@@ -164,6 +172,23 @@ function joinJournal() {
   );
 }
 
+// On a linked computer: open an answer from your main one.
+async function addJournals() {
+  const back = () => {
+    if (state.you === null) return begin().catch(report);
+    leavePage();
+    drawAll();
+  };
+  await linkHere.startLink(true, back, back);
+}
+
+// A journal from your main computer arrived (its name), or a round of
+// tries ended (an empty name). Open the first one by itself.
+async function linkedNews(name) {
+  if (name) report(`“${name}” is here now.`);
+  if (page.querySelector(".on-their-way")) await begin();
+}
+
 // Fork the open journal; open the fork when done, or go back.
 async function forkJournal(parent) {
   setup.hideWords();
@@ -178,6 +203,7 @@ async function openJournal(id) {
     await wireUp();
     const open = await api.openJournal(id);
     currentJournal = open;
+    state.setupOpen = false;
     resetJournal();
     state.imagesOff = localStorage.getItem(`jrnl-images-off:${id}`) === "true";
     state.imagesAuto = localStorage.getItem(`jrnl-images-auto:${id}`) === "true";
@@ -213,6 +239,8 @@ async function noteIfArchived(info) {
     const here = (await api.journals()).find((j) => j.id === info.continues_in);
     if (here) {
       archivedNote.append(button("link", `Go to ${here.name}`, () => openJournal(here.id).catch(report)));
+    } else if (state.linked) {
+      archivedNote.append("It continues in a new volume. Join that on your main computer, then add it here.");
     } else {
       archivedNote.append("It continues in a new volume. ");
       const join = async () => {
@@ -238,7 +266,8 @@ async function warnIfNoAdmins() {
     || Date.now() - info.last_admin_activity > NO_ADMINS_MS;
   if (info.archived || (admins > 0 && !quiet)) return;
   adminWarning.replaceChildren("This journal has no active admins. ");
-  adminWarning.append(button("link", "Start a fork", () => hooks.forkJournal(currentJournal)));
+  if (state.linked) adminWarning.append("You can start a fork on your main computer.");
+  else adminWarning.append(button("link", "Start a fork", () => hooks.forkJournal(currentJournal)));
   adminWarning.hidden = false;
 }
 
@@ -256,7 +285,8 @@ async function warnIfRenewing() {
   const devices = await api.devices();
   if (!needsRenewing(devices)) return;
   renewWarning.replaceChildren("This computer's key for this journal runs out soon. ");
-  renewWarning.append(button("link", "Renew it", () => hooks.openPerson(state.you.id)));
+  if (state.linked) renewWarning.append(button("link", "Link it again", () => hooks.addJournals()));
+  else renewWarning.append(button("link", "Renew it", () => hooks.openPerson(state.you.id)));
   renewWarning.hidden = false;
 }
 
@@ -455,6 +485,19 @@ function drawCantOpen(error) {
   view.append(el("h1", "", "This journal didn't open"));
   view.append(el("p", "", String(error)));
   view.append(el("p", "quiet", "If the testing tool or another copy of the app has it open, close that, then restart the app. Other journals may still open from the list at the top."));
+  page.replaceChildren(view);
+}
+
+// Just linked: no journal is here yet.
+function drawOnTheirWay(waiting) {
+  const view = el("div", "setup-page on-their-way");
+  const some = waiting.length > 0;
+  view.append(el("h1", "", some ? "Your journals are on their way" : "No journals yet"));
+  view.append(el("p", "", "This computer is linked to your main one."));
+  if (some) view.append(...linkHere.waitingList(waiting));
+  const row = el("div", "form-buttons");
+  row.append(button("send", "Add journals", () => hooks.addJournals()));
+  view.append(row);
   page.replaceChildren(view);
 }
 

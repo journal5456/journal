@@ -9,6 +9,7 @@ import { person } from "./sigil.js";
 import { secretBox, showToggle } from "./secret.js";
 import { pairBox, turnOffButton } from "./pairbox.js";
 import { forgotLink } from "./setuppage.js";
+import { hasRole, isMod, state } from "./state.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Warn this close to a cert running out, as the daemon does.
@@ -61,10 +62,28 @@ export function mutedBox(mutes) {
   return box;
 }
 
+// On a linked computer, in place of what needs your 24 words.
+export function onLinkedBox() {
+  const box = el("div", "petname-form");
+  box.append(el("h2", "", "This is a linked computer"));
+  box.append(el("p", "quiet hint", "Your main computer holds your 24 words. Go there to change your name, or to start or join a journal."));
+  if (hasRole() && !isMod()) {
+    box.append(el("p", "quiet hint", `You are ${state.you.role === "admin" ? "an admin" : "a mod"} here, but this computer may not moderate. Do that on your main computer.`));
+  }
+  const row = el("div", "form-buttons");
+  row.append(button("send", "Add journals", () => hooks.addJournals()));
+  box.append(row);
+  return box;
+}
+
 export function devicesBox(devices, redraw) {
   const box = el("div", "petname-form");
   box.append(el("h2", "", "Your devices here"));
   for (const device of devices) box.append(deviceRow(device, redraw));
+  if (state.linked) {
+    box.append(el("p", "quiet hint", "To renew, pair, or turn off a device, use your main computer."));
+    return box;
+  }
   const mine = devices.find((d) => d.this_device);
   if (mine && !mine.revoked) box.append(renewForm(mine, redraw));
   box.append(pairBox(redraw));
@@ -80,7 +99,7 @@ function deviceRow(device, redraw) {
   const parts = [device.kind, `since ${dateText(device.since)}`];
   parts.push(device.revoked ? "revoked" : expiryText(device.expires));
   row.append(el("span", "meta", parts.join(" · ")));
-  if (!device.this_device && !device.revoked) row.append(turnOffButton(device, row, redraw));
+  if (!device.this_device && !device.revoked && !state.linked) row.append(turnOffButton(device, row, redraw));
   return row;
 }
 

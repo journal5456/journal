@@ -19,6 +19,7 @@ use tauri::State;
 
 use crate::commands::{JournalEntry, parse_id};
 use crate::join::{name_of, serve};
+use crate::linked::main_only;
 use crate::state::AppState;
 use crate::writes::write_open;
 
@@ -35,6 +36,7 @@ pub async fn start_volume(
     name: String,
     months: u16,
 ) -> Reply<JournalEntry> {
+    main_only(&state)?;
     let name = name.trim().to_string();
     if name.is_empty() {
         return Err("give the new volume a name".to_string());
@@ -59,7 +61,7 @@ pub async fn start_volume(
         .map_err(|e| e.to_string())?;
         store.id()
     };
-    if let Some(mut server) = state.take_server() {
+    if let Some(mut server) = state.take_server().await {
         let added = server.add(&state.home, &id, &name).await;
         state.set_server(Some(server));
         added.map_err(|e| e.to_string())?;
@@ -100,6 +102,7 @@ pub async fn volumes(state: State<'_, AppState>) -> Reply<Vec<JournalEntry>> {
 /// the journal. Returns true when done.
 #[tauri::command]
 pub async fn archive_journal(state: State<'_, AppState>, successor: Option<String>) -> Reply<bool> {
+    main_only(&state)?;
     let old = state
         .slot()
         .as_ref()
@@ -154,6 +157,7 @@ fn served(state: &AppState) -> Vec<(Id, String, Shared)> {
 /// are a member through the old one, so no invite or passphrase is needed.
 #[tauri::command]
 pub async fn join_volume(state: State<'_, AppState>) -> Reply<JournalEntry> {
+    main_only(&state)?;
     state.wait_ready().await;
     let (old, shared) = {
         let slot = state.slot();
@@ -178,6 +182,7 @@ pub async fn join_volume(state: State<'_, AppState>) -> Reply<JournalEntry> {
     let link = read_link(&text).map_err(|e| e.to_string())?;
     let server = state
         .take_server()
+        .await
         .ok_or("sync isn't running, so you can't join over the network")?;
     let joined = join_fork_online(&state.home, &link, old, Some(shared), None, server.node()).await;
     state.set_server(Some(server));

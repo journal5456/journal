@@ -103,6 +103,45 @@ pub fn adopt(home: &Home, branch: u32, id: Id) -> Result<MyIdentity, DaemonError
     Ok(MyIdentity { branch, id, device })
 }
 
+/// Take on an identity your main computer certified this key for (SPEC
+/// §4.4). Doing it again after a crash halfway is fine.
+pub(crate) fn take_key(
+    home: &Home,
+    branch: u32,
+    id: &Id,
+    device: &Zeroizing<[u8; 32]>,
+) -> Result<(), DaemonError> {
+    let folder = branch_dir(home, branch);
+    if folder.join("identity").exists() {
+        return Err(DaemonError::BadMeFile(branch));
+    }
+    fs::create_dir_all(&folder)?;
+    let device_file = folder.join("device");
+    if device_file.exists() {
+        fs::remove_file(&device_file)?;
+    }
+    write_private(device_file, &Zeroizing::new(to_hex(&**device)))?;
+    // Last: `list` skips a branch without it.
+    write_private(folder.join("identity"), &id_to_hex(id))
+}
+
+/// Use a new key for an identity you have here, after linking again. The
+/// old key is gone. Written next to it first, so one is always whole.
+pub(crate) fn replace_key(
+    home: &Home,
+    branch: u32,
+    device: &Zeroizing<[u8; 32]>,
+) -> Result<(), DaemonError> {
+    let folder = branch_dir(home, branch);
+    let temp = folder.join("device.new");
+    if temp.exists() {
+        fs::remove_file(&temp)?;
+    }
+    write_private(temp.clone(), &Zeroizing::new(to_hex(&**device)))?;
+    fs::rename(&temp, folder.join("device"))?;
+    Ok(())
+}
+
 /// Does this home have any identity yet, even one half made?
 pub fn has_any(home: &Home) -> Result<bool, DaemonError> {
     Ok(!branches(home)?.is_empty())

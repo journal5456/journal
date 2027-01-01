@@ -6,12 +6,14 @@ use journal_core::{Id, Seed};
 use journal_daemon::devices::{self, DeviceItem};
 use journal_daemon::journals;
 use journal_daemon::pairing::{self, PairPreview};
-use journal_daemon::seed_store::{self, SeedState};
+use journal_daemon::seed_store;
+use journal_daemon::server::Server;
 use journal_daemon::sign::now_ms;
 use journal_daemon::turn_off;
 use journal_sync::net::Shared;
 use tauri::State;
 
+use crate::linked::needs_seed;
 use crate::state::AppState;
 
 type Reply<T> = Result<T, String>;
@@ -67,56 +69,65 @@ pub async fn pair_browser(
 }
 
 /// Turn off one of your devices here: it can't sign anything new, and
-/// what it wrote so far stays (SPEC §4.5).
+/// what it wrote so far stays (SPEC §4.5). False if sync isn't running,
+/// so nobody else can hear about it yet.
 #[tauri::command]
 pub async fn turn_off_device(
     state: State<'_, AppState>,
     cert: String,
     passphrase: String,
-) -> Reply<()> {
+) -> Reply<bool> {
+    state.wait_ready().await;
     let passphrase = Zeroizing::new(passphrase);
     let cert = crate::commands::parse_id(&cert)?;
     let id = open_id(&state)?;
     let mine = journals::me_in(&state.home, &id).map_err(|e| e.to_string())?;
     let device = turn_off::device_of(&state.home, &mine, &cert).map_err(|e| e.to_string())?;
-    let served = covered_journals(&state, device.journals.as_deref());
-    let mut cut = Vec::new();
-    for shared in served.iter().map(|(_, shared)| shared) {
-        let local = shared.lock().map_err(|_| "a journal is busy".to_string())?;
-        cut.extend(turn_off::last_entries(&local.store, &mine.id, &device.key));
-    }
     let seed = open_seed(&state, &passphrase)?;
+    let open = open_journals(&state);
+    let cut =
+        turn_off::cut_everywhere(&state.home, &mine, &device, &open).map_err(|e| e.to_string())?;
     turn_off::turn_off(&state.home, &seed, &mine, &device.key, cut).map_err(|e| e.to_string())?;
     renew_soon(&state, &seed);
     reload_identities(&state);
-    if let Some(server) = state.server().as_ref() {
-        for (journal, _) in &served {
-            server.node().sync_soon(journal);
-        }
-    }
-    Ok(())
-}
-
-/// The journals open here that a device's certs cover. None means all.
-fn covered_journals(state: &AppState, only: Option<&[Id]>) -> Vec<(Id, Shared)> {
     let server = state.server();
     let Some(server) = server.as_ref() else {
+        return Ok(false);
+    };
+    for (journal, _) in open.iter().filter(|(id, _)| device.covers(id)) {
+        server.node().sync_soon(journal);
+    }
+    Ok(true)
+}
+
+/// The journals open here, sync running or not. Ones put away are not.
+pub(crate) fn open_journals(state: &AppState) -> Vec<(Id, Shared)> {
+    let served = served_by(state.server().as_ref());
+    with_opened(state, served)
+}
+
+pub(crate) fn served_by(server: Option<&Server>) -> Vec<(Id, Shared)> {
+    let Some(server) = server else {
         return Vec::new();
     };
-    server
-        .served()
-        .iter()
-        .filter(|served| only.is_none_or(|list| list.contains(&served.id)))
-        .map(|served| (served.id, served.local.clone()))
-        .collect()
+    let all = server.served().iter();
+    all.map(|s| (s.id, s.local.clone())).collect()
+}
+
+/// With no sync, the journal on screen is open on its own.
+pub(crate) fn with_opened(state: &AppState, mut found: Vec<(Id, Shared)>) -> Vec<(Id, Shared)> {
+    if let Some(opened) = state.slot().as_ref()
+        && !found.iter().any(|(id, _)| *id == opened.id)
+    {
+        found.push((opened.id, opened.local.clone()));
+    }
+    found
 }
 
 #[tauri::command]
 pub async fn change_passphrase(state: State<'_, AppState>, old: String, new: String) -> Reply<()> {
     let (old, new) = (Zeroizing::new(old), Zeroizing::new(new));
-    if seed_store::seed_state(&state.home) != SeedState::Sealed {
-        return Err("lock your seed with a passphrase first".to_string());
-    }
+    needs_seed(&state)?;
     let seed = seed_store::change_passphrase(&state.home, &old, &new).map_err(|e| e.to_string())?;
     renew_soon(&state, &seed);
     Ok(())
@@ -134,14 +145,13 @@ pub fn renew_soon(state: &AppState, seed: &Seed) {
 }
 
 /// Identity logs changed here: every journal must see the new entries, and
-/// sync must offer them to peers.
+/// sync must offer them to peers. Don't hold the slot when calling this.
 pub fn reload_identities(state: &AppState) {
-    let served: Vec<Shared> = state
-        .server()
-        .as_ref()
-        .map(|server| server.served().iter().map(|s| s.local.clone()).collect())
-        .unwrap_or_default();
-    for shared in served {
+    reload(&open_journals(state));
+}
+
+pub(crate) fn reload(open: &[(Id, Shared)]) {
+    for (_, shared) in open {
         let Ok(mut local) = shared.lock() else {
             continue;
         };
@@ -155,10 +165,8 @@ pub fn reload_identities(state: &AppState) {
     }
 }
 
-fn open_seed(state: &AppState, passphrase: &str) -> Reply<Seed> {
-    if seed_store::seed_state(&state.home) != SeedState::Sealed {
-        return Err("lock your seed with a passphrase first".to_string());
-    }
+pub(crate) fn open_seed(state: &AppState, passphrase: &str) -> Reply<Seed> {
+    needs_seed(state)?;
     seed_store::unseal(&state.home, passphrase).map_err(|e| e.to_string())
 }
 
@@ -168,4 +176,49 @@ fn open_id(state: &AppState) -> Reply<Id> {
         .as_ref()
         .map(|opened| opened.id)
         .ok_or_else(|| "no journal is open".to_string())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use journal_daemon::Home;
+    use journal_daemon::settings::Settings;
+    use journal_sync::peers::KnownPeers;
+
+    use super::*;
+    use crate::state::Opened;
+
+    #[test]
+    fn with_no_sync_the_journal_on_screen_still_counts_as_open() {
+        let name = format!("journal-app-test-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let home = Home::at(dir.clone());
+        home.make_folders().unwrap();
+        let seed = Seed::from_bytes([7; 32]);
+        let open = journals::create(&home, &seed, "Club", false).unwrap();
+        let id = open.store.id();
+        let state = AppState::new(home.clone());
+        assert!(open_journals(&state).is_empty());
+        *state.slot() = Some(Opened {
+            id,
+            folder: journals::folder_for(&home, &id),
+            local: journals::share(&home, open, KnownPeers::new()).unwrap(),
+            settings: Settings::default(),
+            people: None,
+        });
+        let found: Vec<Id> = open_journals(&state).iter().map(|(id, _)| *id).collect();
+        // It hears of a change to your identity too.
+        let mine = journals::me_in(&home, &id).unwrap();
+        journal_daemon::me::set_profile(&home, &seed, &mine, Some("Sam"), None).unwrap();
+        reload_identities(&state);
+        let named = {
+            let slot = state.slot();
+            let local = slot.as_ref().unwrap().local().unwrap();
+            local.identities[&mine.id].profile.is_some()
+        };
+        assert!(named);
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(found, [id]);
+    }
 }

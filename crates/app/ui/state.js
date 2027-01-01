@@ -3,8 +3,10 @@
 import * as api from "./api.js";
 
 export const state = {
-  // Who you are here: { id, name, member, role, can_write }
+  // Who you are here: { id, name, member, role, can_write, may_moderate }
   you: null,
+  // This computer is linked: your seed is on your main one (SPEC §4.4).
+  linked: false,
   imagesAllowed: false,
   imagesOff: false,
   imagesAuto: false,
@@ -108,12 +110,18 @@ export function canWrite() {
   return Boolean(you && you.member && you.can_write);
 }
 
-export function isMod() {
+// You are a mod or admin here, on any of your computers.
+export function hasRole() {
   return canWrite() && state.you.role !== null;
 }
 
+// The same, and this computer may do a mod's work.
+export function isMod() {
+  return hasRole() && state.you.may_moderate;
+}
+
 export function isAdmin() {
-  return canWrite() && state.you.role === "admin";
+  return isMod() && state.you.role === "admin";
 }
 
 export function isMine(item) {

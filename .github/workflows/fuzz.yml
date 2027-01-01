@@ -17,6 +17,8 @@ jobs:
           - decode
           - journal_file
           - journal_rules
+          - link_answer
+          - link_request
           - links
           - markdown
           - reconcile

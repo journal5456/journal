@@ -5,6 +5,7 @@
 //!   me/           your device keys and identities
 //!   identities/   everyone's identity logs (SPEC §13.7)
 //!   journals/     one folder per journal
+//!   link/         linking to your main computer, if you did (SPEC §4.4)
 //! ```
 
 use std::ffi::OsString;
@@ -21,8 +22,17 @@ pub fn default_home() -> Option<Home> {
 }
 
 fn journal_dir_in(home: Option<OsString>, profile: Option<OsString>) -> Option<PathBuf> {
+    Some(user_dir_in(home, profile)?.join(".journal"))
+}
+
+/// Your own folder, as `~` means it.
+pub(crate) fn user_dir() -> Option<PathBuf> {
+    user_dir_in(std::env::var_os("HOME"), std::env::var_os("USERPROFILE"))
+}
+
+fn user_dir_in(home: Option<OsString>, profile: Option<OsString>) -> Option<PathBuf> {
     let base = home.or(profile).filter(|dir| !dir.is_empty())?;
-    Some(PathBuf::from(base).join(".journal"))
+    Some(PathBuf::from(base))
 }
 
 #[derive(Debug, Clone)]
@@ -52,6 +62,11 @@ impl Home {
         self.dir.join("journals")
     }
 
+    /// Made only when this computer asks to be linked.
+    pub fn link_dir(&self) -> PathBuf {
+        self.dir.join("link")
+    }
+
     /// Make the folders, readable only by you.
     pub fn make_folders(&self) -> Result<(), DaemonError> {
         for dir in [
@@ -68,7 +83,7 @@ impl Home {
 
 /// A folder only you can read (on Unix). On Windows your user folder
 /// is already yours alone.
-fn make_private_dir(dir: &Path) -> Result<(), DaemonError> {
+pub(crate) fn make_private_dir(dir: &Path) -> Result<(), DaemonError> {
     fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {

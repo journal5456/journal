@@ -13,6 +13,7 @@ use tauri::State;
 
 use crate::commands::{JournalEntry, parse_id, shared_journal};
 use crate::info::peers_for_link;
+use crate::linked::main_only;
 use crate::state::AppState;
 
 type Reply<T> = Result<T, String>;
@@ -44,6 +45,7 @@ pub async fn fork_journal(
     co_admins: Vec<String>,
     keep_mods: bool,
 ) -> Reply<Forked> {
+    main_only(&state)?;
     state.wait_ready().await;
     let parent = parse_id(&parent)?;
     let co_admins = co_admins
@@ -68,7 +70,7 @@ pub async fn fork_journal(
             fork(&state.home, &local.store, me, identities, &plan).map_err(|e| e.to_string())?;
         made.store.id()
     };
-    if let Some(mut server) = state.take_server() {
+    if let Some(mut server) = state.take_server().await {
         let added = server.add(&state.home, &id, plan.name.trim()).await;
         state.set_server(Some(server));
         added.map_err(|e| e.to_string())?;

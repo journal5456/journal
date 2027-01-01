@@ -8,6 +8,7 @@
 mod admins;
 mod approvals;
 mod blocking;
+mod browse;
 mod commands;
 mod create;
 mod devices;
@@ -19,6 +20,8 @@ mod info;
 mod join;
 mod keeping;
 mod limits;
+mod linked;
+mod linking;
 mod links;
 mod manage;
 mod mentions;
@@ -44,12 +47,16 @@ use crate::state::{AppState, find_home};
 /// The page hears this, with the journal's ID, when it changed.
 const CHANGED: &str = "journal-changed";
 
+/// How long closing the app waits for the server.
+const CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 fn main() {
     let Some(home) = find_home() else {
         eprintln!("could not find your home folder; set JOURNAL_HOME");
         std::process::exit(1);
     };
     let built = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new(home))
         .invoke_handler(tauri::generate_handler![
             commands::journals,
@@ -109,6 +116,18 @@ fn main() {
             devices::pair_browser,
             devices::turn_off_device,
             devices::change_passphrase,
+            browse::browse_folder,
+            browse::browse_link_file,
+            linking::preview_link,
+            linking::linked_computers,
+            linking::journals_to_link,
+            linking::link_computer,
+            linking::add_linked_journals,
+            linked::link_request,
+            linked::start_link_over,
+            linked::save_link_request,
+            linked::open_link_answer,
+            linked::link_waiting,
             info::journal_info,
             info::image_policy,
             info::make_invite,
@@ -160,6 +179,7 @@ fn main() {
             open_window(app)?;
             send_alerts(app.handle().clone());
             start_sync(app.handle().clone());
+            tauri::async_runtime::spawn(linked::keep_fetching(app.handle().clone()));
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -230,12 +250,17 @@ fn network() -> Network {
 /// Save who we met and close connections politely.
 fn stop_sync(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
-    if let Some(server) = state.take_server() {
-        let home = state.home.clone();
-        if let Err(error) = tauri::async_runtime::block_on(server.close(&home)) {
+    let closing = async {
+        // Something may have the server for a moment. Don't wait long.
+        let taken = tokio::time::timeout(CLOSE_WAIT, state.take_server()).await;
+        let Ok(Some(server)) = taken else {
+            return;
+        };
+        if let Err(error) = server.close(&state.home).await {
             eprintln!("could not save peers: {error}");
         }
-    }
+    };
+    tauri::async_runtime::block_on(closing);
 }
 
 /// Pass each "journal changed" alert on to the page.

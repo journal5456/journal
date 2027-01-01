@@ -54,7 +54,8 @@ export function drawManage(journal) {
   if (isMod()) view.append(...peopleSection());
   if (isAdmin()) view.append(...adminsSection());
   if (isAdmin() && info) view.append(...settingsSection(info));
-  if (isAdmin()) view.append(...volumeSection(journal, approvalsNeeded()));
+  // New volumes and archiving are for your main computer.
+  if (isAdmin() && !state.linked) view.append(...volumeSection(journal, approvalsNeeded()));
   // Typing in "find a member" redraws; keep the cursor where it was.
   keepFocus(() => page.replaceChildren(view));
 }

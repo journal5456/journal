@@ -64,13 +64,17 @@ export function turnOffButton(device, row, redraw) {
       el(
         "p",
         "warning-text",
-        `Turn off ${device.label}? It can't post as you anymore. What it already wrote stays.`,
+        `Turn off ${device.label}? It can't post as you anymore. What it already wrote stays, except in journals you deleted from this computer: there, it all stops counting. This can't be undone. Other people hear about it when this computer syncs.`,
       ),
     );
     const secret = secretBox("Your passphrase");
     const turnOff = async () => {
-      await api.turnOffDevice(device.cert, secret.value);
-      hooks.report(`${device.label} is turned off.`);
+      const syncing = await api.turnOffDevice(device.cert, secret.value);
+      hooks.report(
+        syncing
+          ? `${device.label} is turned off.`
+          : `${device.label} is turned off here. Sync isn't running, so nobody else knows yet.`,
+      );
       redraw();
     };
     const buttons = el("div", "form-buttons");

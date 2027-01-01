@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use journal_core::Seed;
 use journal_daemon::Home;
 use journal_daemon::home::{create_private_file, default_home};
+use journal_daemon::linking::new_side::is_linked;
 use journal_daemon::seed_store::{SeedState, seed_state};
 
 use crate::error::CliError;
@@ -31,7 +32,7 @@ pub fn is_set_up(home: &Home) -> bool {
 
 /// Make the folders and save the seed. Fails if a seed is already there.
 pub fn set_up(home: &Home, seed: &Seed) -> Result<(), CliError> {
-    if is_set_up(home) {
+    if is_set_up(home) || is_linked(home) {
         return Err(CliError::AlreadySetUp);
     }
     home.make_folders()?;

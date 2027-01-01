@@ -5,10 +5,14 @@
 use journal_core::identity::{IdentityFacts, JournalScope};
 use journal_core::{Id, PublicKey, Seed};
 use journal_store::JournalStore;
+use journal_sync::net::Shared;
 
 use crate::devices::{add_to_log, read_log};
 use crate::error::DaemonError;
+use crate::follow;
+use crate::hex::digest_hex;
 use crate::home::Home;
+use crate::journals::{self, JournalInfo};
 use crate::me::MyIdentity;
 
 /// The device a cert is for, and the journals its certs cover. None for
@@ -38,6 +42,79 @@ pub fn device_of(home: &Home, me: &MyIdentity, cert: &Id) -> Result<DeviceToTurn
         }
     }
     Ok(DeviceToTurnOff { key, journals })
+}
+
+impl DeviceToTurnOff {
+    pub fn covers(&self, journal: &Id) -> bool {
+        self.journals
+            .as_ref()
+            .is_none_or(|list| list.contains(journal))
+    }
+}
+
+/// The device's last entries in every journal here that its certs cover.
+/// `open` holds the journals open now; the rest, such as ones put away,
+/// are read from disk. One that won't open is an error that names it:
+/// leaving it out would void all the device wrote there.
+pub fn cut_everywhere(
+    home: &Home,
+    me: &MyIdentity,
+    device: &DeviceToTurnOff,
+    open: &[(Id, Shared)],
+) -> Result<Vec<Id>, DaemonError> {
+    let mut cut = Vec::new();
+    for (_, shared) in open.iter().filter(|(id, _)| device.covers(id)) {
+        let local = shared
+            .lock()
+            .map_err(|_| DaemonError::Network("a sync crashed".to_string()))?;
+        cut.extend(last_entries(&local.store, &me.id, &device.key));
+    }
+    for info in journals::list(home)? {
+        let is_open = open.iter().any(|(id, _)| *id == info.id);
+        if is_open || !device.covers(&info.id) {
+            continue;
+        }
+        let found = last_entries_on_disk(home, me, &info.id, &device.key);
+        cut.extend(found.map_err(|error| cant_read(&info, &error))?);
+    }
+    Ok(cut)
+}
+
+/// The same for a journal that isn't open. None if you don't use this
+/// identity there.
+fn last_entries_on_disk(
+    home: &Home,
+    me: &MyIdentity,
+    journal: &Id,
+    key: &PublicKey,
+) -> Result<Vec<Id>, DaemonError> {
+    if !is_mine(home, me, journal)? {
+        return Ok(Vec::new());
+    }
+    let closed = journals::open(home, &digest_hex(journal))?;
+    Ok(last_entries(&closed.store, &me.id, key))
+}
+
+fn cant_read(journal: &JournalInfo, error: &DaemonError) -> DaemonError {
+    let name = match journal.name.is_empty() {
+        true => digest_hex(&journal.id),
+        false => journal.name.clone(),
+    };
+    DaemonError::CantReadJournal {
+        name,
+        why: error.to_string(),
+    }
+}
+
+/// Do you use this identity in that journal?
+fn is_mine(home: &Home, me: &MyIdentity, journal: &Id) -> Result<bool, DaemonError> {
+    // With no `me` file it is only followed, or a join stopped halfway
+    // through left it: nothing of yours can be in it.
+    let me_file = journals::folder_for(home, journal).join("me");
+    if follow::is_followed(home, journal) || !me_file.exists() {
+        return Ok(false);
+    }
+    Ok(journals::branch_in(home, journal)? == me.branch)
 }
 
 /// The device's last entries here: its highest `seq`. Each entry points to

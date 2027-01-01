@@ -22,6 +22,7 @@ pub mod json;
 pub mod knobs;
 pub mod known_peers;
 pub mod leave;
+pub mod linking;
 pub mod links;
 pub mod markdown;
 pub mod me;
@@ -64,4 +65,4 @@ pub mod write;
 
 pub use error::DaemonError;
 pub use home::Home;
-pub use node::{Network, Node, NodeError, PeerAddr, node_id};
+pub use node::{Dialer, Network, Node, NodeError, PeerAddr, node_id};

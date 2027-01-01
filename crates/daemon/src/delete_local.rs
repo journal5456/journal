@@ -9,10 +9,12 @@ use crate::error::DaemonError;
 use crate::hex::id_to_hex;
 use crate::home::Home;
 use crate::journals::{self, JournalInfo, branch_in, folder_for};
+use crate::linking::fetch;
 use crate::me;
 use crate::put_away;
 
-/// Other journals here that use the same identity, so its key stays.
+/// Other journals here that use the same identity, so its key stays. One
+/// still to be fetched after linking counts too.
 pub fn sharing_key(home: &Home, id: &Id) -> Result<Vec<JournalInfo>, DaemonError> {
     let Ok(branch) = branch_in(home, id) else {
         return Ok(Vec::new());
@@ -21,6 +23,18 @@ pub fn sharing_key(home: &Home, id: &Id) -> Result<Vec<JournalInfo>, DaemonError
     for other in journals::list(home)? {
         if other.id != *id && branch_in(home, &other.id).ok() == Some(branch) {
             found.push(other);
+        }
+    }
+    for other in fetch::waiting(home)? {
+        if let Some(other_id) = other.journal()
+            && other.branch == branch
+            && other_id != *id
+            && !found.iter().any(|j| j.id == other_id)
+        {
+            found.push(JournalInfo {
+                id: other_id,
+                name: other.name,
+            });
         }
     }
     Ok(found)

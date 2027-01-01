@@ -5,6 +5,7 @@ import * as api from "./api.js";
 import { button, el } from "./dom.js";
 import { act, hooks, write } from "./hooks.js";
 import { secretBox, showToggle } from "./secret.js";
+import { linkedBox } from "./linkcomputer.js";
 import { noteLine } from "./notes.js";
 import { backupBox } from "./setuppage.js";
 import { nameFor, ownName, sigil } from "./sigil.js";
@@ -12,7 +13,7 @@ import { isMod, isMuted, loadProfiles, state } from "./state.js";
 import { ago } from "./time.js";
 import { letOffButton, probationText } from "./waitingpage.js";
 import { advancedDrawer, loadAdvanced } from "./advanced.js";
-import { devicesBox, mutedBox, passphraseForm } from "./yourpage.js";
+import { devicesBox, mutedBox, onLinkedBox, passphraseForm } from "./yourpage.js";
 import { personTools } from "./peopletools.js";
 import { themeSection } from "./theme.js";
 
@@ -29,6 +30,7 @@ export async function loadPerson(id) {
   const list = await api.postsBy(id, 0);
   const yours = Boolean(state.you) && state.you.id === id;
   const devices = yours ? await api.devices() : [];
+  const computers = yours && !state.linked ? await loadComputers() : [];
   const mutes = yours ? await api.mutes() : null;
   const same = shown && shown.info.id === id;
   const advancedOpen = yours && same && shown.advancedOpen;
@@ -40,6 +42,7 @@ export async function loadPerson(id) {
   shown = {
     info,
     devices,
+    computers,
     mutes,
     advancedOpen,
     advanced,
@@ -52,6 +55,15 @@ export async function loadPerson(id) {
     // Your name and bio as you type them, on your own page.
     mine: same ? shown.mine : null,
   };
+}
+
+// A damaged list must not keep you from the rest of your page.
+async function loadComputers() {
+  try {
+    return await api.linkedComputers();
+  } catch (error) {
+    return { problem: String(error) };
+  }
 }
 
 export function drawPerson() {
@@ -80,9 +92,7 @@ export function drawPerson() {
   if (you) {
     view.append(
       themeSection(),
-      nameForm(info),
-      backupBox(drawPerson),
-      passphraseForm(drawPerson),
+      ...(state.linked ? [onLinkedBox()] : seedForms(info)),
       devicesBox(shown.devices, () => act(reloadPerson(info.id))),
       mutedBox(shown.mutes),
       advancedDrawer(shown.advancedOpen, shown.advanced, toggleAdvanced, () => act(reloadPerson(info.id))),
@@ -92,6 +102,16 @@ export function drawPerson() {
   }
   view.append(postList(info));
   page.replaceChildren(view);
+}
+
+// What needs your 24 words, so only on your main computer.
+function seedForms(info) {
+  return [
+    nameForm(info),
+    backupBox(drawPerson),
+    passphraseForm(drawPerson),
+    linkedBox(shown.computers, () => act(reloadPerson(info.id))),
+  ];
 }
 
 function toggleAdvanced() {

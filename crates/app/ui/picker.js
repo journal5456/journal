@@ -5,7 +5,7 @@ import * as api from "./api.js";
 import { button, el } from "./dom.js";
 import { act, hooks } from "./hooks.js";
 import { sigil } from "./sigil.js";
-import { isMod } from "./state.js";
+import { isMod, state } from "./state.js";
 
 let list = null;
 
@@ -66,26 +66,8 @@ async function toggle(name, open) {
       list.append(manage);
     }
   }
-  const start = button(current ? "journal-row start" : "journal-row start first", "", () => {
-    close();
-    hooks.startJournal();
-  });
-  start.append(el("span", "journal-name", "Start a journal…"));
-  list.append(start);
-  const join = button("journal-row start", "", () => {
-    close();
-    hooks.joinJournal();
-  });
-  join.append(el("span", "journal-name", "Join a journal…"));
-  list.append(join);
-  if (current) {
-    const fork = button("journal-row start", "", () => {
-      close();
-      hooks.forkJournal(current);
-    });
-    fork.append(el("span", "journal-name", `Fork ${shownName(current)}…`));
-    list.append(fork);
-  }
+  if (state.linked) list.append(addRow(Boolean(current)));
+  else list.append(...seedRows(current));
   if (hidden.length > 0) {
     const shelf = button("journal-row start", "", () => {
       close();
@@ -97,6 +79,42 @@ async function toggle(name, open) {
   const bar = name.closest("header");
   bar.append(list);
   list.querySelector("button")?.focus();
+}
+
+// A linked computer gets journals from your main one.
+function addRow(below) {
+  const add = button(below ? "journal-row start" : "journal-row start first", "", () => {
+    close();
+    hooks.addJournals();
+  });
+  add.append(el("span", "journal-name", "Add journals…"));
+  return add;
+}
+
+// Starting, joining, and forking need this to be your main computer.
+function seedRows(current) {
+  const rows = [];
+  const start = button(current ? "journal-row start" : "journal-row start first", "", () => {
+    close();
+    hooks.startJournal();
+  });
+  start.append(el("span", "journal-name", "Start a journal…"));
+  rows.push(start);
+  const join = button("journal-row start", "", () => {
+    close();
+    hooks.joinJournal();
+  });
+  join.append(el("span", "journal-name", "Join a journal…"));
+  rows.push(join);
+  if (current) {
+    const fork = button("journal-row start", "", () => {
+      close();
+      hooks.forkJournal(current);
+    });
+    fork.append(el("span", "journal-name", `Fork ${shownName(current)}…`));
+    rows.push(fork);
+  }
+  return rows;
 }
 
 document.addEventListener("mousedown", (event) => {

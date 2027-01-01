@@ -89,3 +89,17 @@ path = "fuzz_targets/journal_rules.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "link_answer"
+path = "fuzz_targets/link_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "link_request"
+path = "fuzz_targets/link_request.rs"
+test = false
+doc = false
+bench = false

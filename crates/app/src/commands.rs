@@ -4,7 +4,9 @@
 
 use journal_core::Id;
 use journal_core::display::{Sigil, sigil};
+use journal_daemon::devices::may_moderate;
 use journal_daemon::hex::{digest_hex, id_from_hex, id_to_hex};
+use journal_daemon::linking::fetch::waiting;
 use journal_daemon::mutes::Muted;
 use journal_daemon::notices;
 use journal_daemon::read::{
@@ -21,6 +23,7 @@ use journal_sync::session::Local;
 use serde::Serialize;
 use tauri::State;
 
+use crate::linked::on_its_way;
 use crate::state::{AppState, Opened};
 
 type Reply<T> = Result<T, String>;
@@ -80,7 +83,9 @@ pub struct JournalItem {
 #[tauri::command]
 pub async fn journals(state: State<'_, AppState>) -> Reply<Vec<JournalItem>> {
     state.wait_ready().await;
-    let found = put_away::shown(&state.home).map_err(text)?;
+    let mut found = put_away::shown(&state.home).map_err(text)?;
+    let coming = waiting(&state.home).unwrap_or_default();
+    found.retain(|j| !on_its_way(&state, &coming, &j.id));
     let last = last_journal(&state);
     Ok(found
         .into_iter()
@@ -372,14 +377,28 @@ fn text_of(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+#[derive(Serialize)]
+pub struct YouOut {
+    #[serde(flatten)]
+    pub you: You,
+    /// This computer may do a mod's work here, if your role allows it. A
+    /// linked one may not at first (SPEC §4.4).
+    pub may_moderate: bool,
+}
+
 /// Who you are in the open journal, and what you may do there.
 #[tauri::command]
-pub async fn you(state: State<'_, AppState>) -> Reply<You> {
+pub async fn you(state: State<'_, AppState>) -> Reply<YouOut> {
     let slot = state.slot();
     let opened = opened(&slot)?;
     let local = opened.local()?;
     let me = local.me.as_ref().ok_or("you have no identity here")?;
-    Ok(read::you(&local.store, &me.identity))
+    let identity = local.identities.get(&me.identity);
+    let (key, journal) = (me.device.public_key(), local.store.id());
+    Ok(YouOut {
+        may_moderate: identity.is_some_and(|i| may_moderate(i, &key, &journal, now_ms())),
+        you: read::you(&local.store, &me.identity),
+    })
 }
 
 /// Did you star this post?

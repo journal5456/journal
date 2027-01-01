@@ -26,6 +26,8 @@ export const hooks = {
   // Open the wizard to start a journal, or the page to join one.
   startJournal: () => {},
   joinJournal: () => {},
+  // On a linked computer: open an answer to add journals.
+  addJournals: () => {},
   // Fork the open journal.
   forkJournal: () => {},
   // Show the search page, and go back to the topics.

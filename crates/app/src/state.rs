@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use journal_core::Id;
 use journal_daemon::Home;
@@ -52,13 +52,17 @@ impl Opened {
     }
 }
 
+/// Something else has the server for a moment.
+struct Busy;
+
 pub struct AppState {
     pub home: Home,
     pub alerts: Alerts,
     /// The sync node, serving every journal here. None until it starts,
     /// and after it stops.
     server: Mutex<Option<Server>>,
-    /// True once the node has started, or failed to.
+    /// True once the node has started, or failed to. False again while
+    /// something has taken the server for a moment.
     ready: watch::Sender<bool>,
     open: Mutex<Option<Opened>>,
     /// Your names for people, across all journals.
@@ -69,6 +73,10 @@ pub struct AppState {
     profile_cache: Mutex<ProfileCache>,
     /// External image fetches that the reader may cancel by closing a post.
     image_requests: Mutex<HashMap<String, watch::Sender<bool>>>,
+    /// Wakes the fetching of journals a link answer named.
+    pub fetch_soon: Notify,
+    /// Why each of those isn't here yet, from the last try.
+    fetch_problems: Mutex<BTreeMap<Id, String>>,
 }
 
 /// Display names and bios, kept so a redraw doesn't read every file.
@@ -123,6 +131,8 @@ impl AppState {
             mutes: Mutex::new(muted),
             profile_cache: Mutex::new(ProfileCache::default()),
             image_requests: Mutex::new(HashMap::new()),
+            fetch_soon: Notify::new(),
+            fetch_problems: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -162,7 +172,8 @@ impl AppState {
     /// The node started (Some) or could not (None). Either way, journals
     /// may open now.
     pub fn set_server(&self, server: Option<Server>) {
-        *self.server() = server;
+        let mut place = self.server();
+        *place = server;
         self.ready.send_replace(true);
     }
 
@@ -179,9 +190,36 @@ impl AppState {
         *self.ready.borrow()
     }
 
-    /// Stop the node, for when the app closes.
-    pub fn take_server(&self) -> Option<Server> {
-        self.server().take()
+    /// An error if something else has taken it. The lock covers both
+    /// answers, so a server just given back isn't missed.
+    fn try_take(&self) -> Result<Option<Server>, Busy> {
+        let mut place = self.server();
+        match place.take() {
+            Some(server) => {
+                self.ready.send_replace(false);
+                Ok(Some(server))
+            }
+            None if self.is_ready() => Ok(None),
+            None => Err(Busy),
+        }
+    }
+
+    /// Take the server, to change it and give it back with `set_server`.
+    /// Until then, `wait_ready` waits, so nothing mistakes it for off. If
+    /// something else has it, wait. None if sync isn't running.
+    pub async fn take_server(&self) -> Option<Server> {
+        loop {
+            self.wait_ready().await;
+            if let Ok(taken) = self.try_take() {
+                return taken;
+            }
+        }
+    }
+
+    pub fn fetch_problems(&self) -> MutexGuard<'_, BTreeMap<Id, String>> {
+        self.fetch_problems
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The sync node, if it runs. It holds no half-done state, so a
@@ -305,5 +343,28 @@ mod tests {
             .get((Id::hash_of(b"b"), 0), Some(other.stamp), || names("Me"))
             .unwrap();
         assert_eq!(name_in(&mine).as_deref(), Some("Me"));
+    }
+
+    #[tokio::test]
+    async fn taking_the_server_waits_for_whoever_has_it() {
+        let name = format!("journal-app-state-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let state = AppState::new(Home::at(dir.clone()));
+        let network = journal_daemon::Network::Lan { port: 0 };
+        let server = Server::start(&state.home, network).await.unwrap();
+        state.set_server(Some(server));
+
+        let taken = state.take_server().await.unwrap();
+        assert!(!state.is_ready(), "busy, not off");
+        assert!(state.try_take().is_err(), "busy, not off");
+        let (again, ()) = tokio::join!(state.take_server(), async {
+            tokio::task::yield_now().await;
+            state.set_server(Some(taken));
+        });
+        again.unwrap().close(&state.home).await.unwrap();
+
+        state.set_server(None);
+        assert!(state.take_server().await.is_none(), "off");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

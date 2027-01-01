@@ -101,7 +101,7 @@ What we want:
 
 ## Features
 
-- A second desktop as the same person, and "I lost this device" (was step 9c).
+- A second desktop as the same person, and "I lost this device": now PLAN.md step 11.
 - Restoring your 24 words brings back your seed, not your old identities. If you
   then join a journal, you are a new person there. The app doesn't say so, and
   its welcome page says the words "get everything back on a new computer". Fix
