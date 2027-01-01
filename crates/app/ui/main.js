@@ -203,6 +203,7 @@ async function openJournal(id) {
     await wireUp();
     const open = await api.openJournal(id);
     currentJournal = open;
+    state.setupOpen = false;
     resetJournal();
     state.imagesOff = localStorage.getItem(`jrnl-images-off:${id}`) === "true";
     state.imagesAuto = localStorage.getItem(`jrnl-images-auto:${id}`) === "true";

@@ -7,7 +7,7 @@ import { button, el } from "./dom.js";
 import { hooks } from "./hooks.js";
 import { sigil } from "./sigil.js";
 import { state } from "./state.js";
-import { oneStep } from "./steps.js";
+import { browseButton, oneStep } from "./steps.js";
 
 let page = null;
 // { linked, request, folder, saved, answer, waiting, opened, back }.
@@ -29,6 +29,8 @@ export async function startLink(linked, opened, back) {
 }
 
 function draw() {
+  // You went to another page while a step ran.
+  if (!state.setupOpen) return;
   const view = el("div", "setup-page");
   if (flow.linked) view.append(...addParts());
   else view.append(...linkParts());
@@ -146,16 +148,13 @@ function pathRow(key, placeholder, label, run, browse, atOnce) {
     if (event.key === "Enter") step.run(run);
   });
   const row = el("div", "form-buttons");
-  const pick = async () => {
-    const path = await browse();
-    if (!path) return;
+  const picked = (path) => {
     flow[key] = path;
-    box.value = path;
-    if (atOnce) await run();
+    if (atOnce) step.run(run);
   };
   row.append(
     box,
-    button("link", "Browse…", () => step.run(pick)),
+    browseButton(box, browse, picked),
     button("send", label, () => step.run(run)),
   );
   return row;

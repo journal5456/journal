@@ -9,7 +9,7 @@ import { privateHint, savedLine } from "./linkpage.js";
 import { secretBox, showToggle } from "./secret.js";
 import { forgotLink } from "./setuppage.js";
 import { sigil } from "./sigil.js";
-import { oneStep } from "./steps.js";
+import { browseButton, oneStep } from "./steps.js";
 import { state } from "./state.js";
 
 let page = null;
@@ -70,6 +70,8 @@ function pickFrom(journals) {
 }
 
 function draw() {
+  // You went to another page while a step ran.
+  if (!state.setupOpen) return;
   const steps = { open: openStep, pick: pickStep, saved: savedStep };
   const view = el("div", "setup-page");
   view.append(...steps[flow.step]());
@@ -92,18 +94,15 @@ function openStep() {
   });
   const row = el("div", "form-buttons");
   // Picking a file is enough; no need to press Open too.
-  const browse = async () => {
-    const file = await api.browseLinkFile("request");
-    if (!file) return;
+  const picked = (file) => {
     flow.path = file;
-    box.value = file;
-    await open();
+    step.run(open);
   };
   row.append(button("send", "Open request", () => step.run(open)), button("link", "Cancel", leave));
   return [
     el("h1", "", "Link another computer"),
     el("p", "", "On the other computer, open the app and pick “Link to my other computer”. Save its link request on a USB stick or a disk both can see. Then open it here."),
-    withBrowse(box, browse),
+    withBrowse(box, () => api.browseLinkFile("request"), picked),
     row,
   ];
 }
@@ -150,6 +149,7 @@ function sendParts() {
   const send = async () => {
     flow.answer = await saveAnswer(secret.value);
     flow.step = "saved";
+    if (!state.setupOpen) hooks.report(`The answer is saved as ${flow.answer}.`);
     draw();
   };
   secret.addEventListener("keydown", (event) => {
@@ -190,17 +190,14 @@ function savedStep() {
 
 function folderRow() {
   const box = textBox("folder", "Folder to save it in");
-  return withBrowse(box, async () => {
-    const folder = await api.browseFolder();
-    if (!folder) return;
+  return withBrowse(box, api.browseFolder, (folder) => {
     flow.folder = folder;
-    box.value = folder;
   });
 }
 
-function withBrowse(box, browse) {
+function withBrowse(box, pick, then) {
   const row = el("div", "form-buttons");
-  row.append(box, button("link", "Browse…", () => step.run(browse)));
+  row.append(box, browseButton(box, pick, then));
   return row;
 }
 

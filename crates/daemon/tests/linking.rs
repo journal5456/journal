@@ -579,6 +579,17 @@ fn a_home_is_linked_once_it_takes_an_answer() {
 }
 
 #[test]
+fn a_home_is_linked_even_if_stopped_before_its_keys_are_marked_used() {
+    let s = setup();
+    let item = fs::read_dir(s.new.link_dir()).unwrap().next().unwrap();
+    let path = item.unwrap().path();
+    let before = fs::read(&path).unwrap();
+    take_answer(&s.new, &s.link(&s.items).unwrap()).unwrap();
+    fs::write(&path, before).unwrap();
+    assert!(is_linked(&s.new));
+}
+
+#[test]
 fn an_import_that_stopped_halfway_is_not_a_linked_home() {
     let s = setup();
     // It looked at the link page, then imported, and never got its seed.

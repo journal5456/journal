@@ -127,12 +127,13 @@ async fn take_in(state: &AppState, path: &str) -> Reply<usize> {
     };
     state.set_server(server);
     let taken = taken?;
-    closed?;
+    // One that fails must not stop the others.
+    let mut done = closed;
     for id in &taken.joined {
-        serve(state, id).await?;
+        done = done.and(serve(state, id).await);
     }
     state.fetch_soon.notify_one();
-    Ok(taken.waiting)
+    done.map(|()| taken.waiting)
 }
 
 /// The journals still on their way.
@@ -173,8 +174,9 @@ fn use_new_keys(state: &AppState, open: &[(Id, Shared)]) {
 }
 
 /// We only followed these, and now we are in them: close them, so they
-/// open again as yours.
+/// open again as yours. Returns the first problem, after trying them all.
 fn close_all(state: &AppState, mut server: Option<&mut Server>, ids: &[Id]) -> Reply<()> {
+    let mut done = Ok(());
     for id in ids {
         let mut slot = state.slot();
         if slot.as_ref().is_some_and(|opened| opened.id == *id) {
@@ -183,10 +185,10 @@ fn close_all(state: &AppState, mut server: Option<&mut Server>, ids: &[Id]) -> R
         }
         drop(slot);
         if let Some(server) = server.as_deref_mut() {
-            server.remove(&state.home, id).map_err(text)?;
+            done = done.and(server.remove(&state.home, id).map_err(text));
         }
     }
-    Ok(())
+    done
 }
 
 /// For as long as the app runs, fetch journals still on their way.
@@ -503,6 +505,54 @@ mod tests {
         drop(held);
         assert_eq!(desk.fetch().await, ["Club"], "tried again");
         assert!(waiting(&desk.new.home).unwrap().is_empty());
+        desk.close().await;
+    }
+
+    /// The new computer follows a journal, before it is linked.
+    async fn follow(desk: &Desk, id: &Id) {
+        let link = {
+            let server = desk.main.server();
+            let server = server.as_ref().unwrap();
+            let shared = server.journal(id).unwrap();
+            let local = shared.lock().unwrap();
+            journal_daemon::links::peers_link(&local.store, &[server.node().id()])
+        };
+        let link = journal_daemon::links::read_link(&link).unwrap();
+        let mut server = desk.new.take_server().await.unwrap();
+        server.follow(&desk.new.home, &link, None).await.unwrap();
+        desk.new.set_server(Some(server));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_journal_that_fails_to_close_does_not_stop_the_others() {
+        let desk = desk("two").await;
+        desk.can_reach_main();
+        let seed = Seed::from_bytes([7; 32]);
+        let open = journals::create(&desk.main.home, &seed, "Two", false).unwrap();
+        let two = open.store.id();
+        drop(open);
+        serve(&desk.main, &two).await.unwrap();
+        follow(&desk, &desk.id).await;
+        follow(&desk, &two).await;
+
+        let request = make_request(&desk.new.home).unwrap();
+        let sign = |seed: &Seed, items: &[main_side::JournalToLink]| {
+            main_side::link(&desk.main.home, seed, &request, "laptop", items, now_ms())
+        };
+        let mut plan = desk.plan();
+        plan.journals.push(id_to_hex(&two));
+        let answer = save_answer(&desk.main, &request_id(&request), &plan, PASS, sign).await;
+        // Its peers can't be saved, so the second one won't close.
+        let peers = journals::folder_for(&desk.new.home, &two).join("peers");
+        std::fs::remove_file(&peers).unwrap();
+        std::fs::create_dir(&peers).unwrap();
+
+        assert!(take_in(&desk.new, &answer.unwrap()).await.is_err());
+        desk.open_key(); // The first is open again, and ours.
+        let woken = desk.new.fetch_soon.notified();
+        let woken = tokio::time::timeout(Duration::from_secs(1), woken).await;
+        assert!(woken.is_ok());
+        std::fs::remove_dir(&peers).unwrap();
         desk.close().await;
     }
 

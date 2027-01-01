@@ -25,6 +25,11 @@ const MOST_OF_ONE_NAME: u32 = 100;
 /// A path as people type it: `~` is your own folder, and quotes around it
 /// (as Windows copies them) are dropped.
 pub fn typed_path(text: &str) -> Result<PathBuf, DaemonError> {
+    // One you picked is right as it is, even with a space at the end.
+    let exact = Path::new(text);
+    if exact.is_absolute() && exact.exists() {
+        return Ok(exact.to_path_buf());
+    }
     let text = text.trim().trim_matches('"').trim();
     if text.is_empty() {
         return Err(bad("type where it is first"));
@@ -122,6 +127,17 @@ mod tests {
         assert_eq!(typed_path("~/usb").unwrap(), mine.join("usb"));
         // Only your own folder, as in a shell's `~name`.
         assert_eq!(typed_path("~sam").unwrap(), PathBuf::from("~sam"));
+    }
+
+    #[test]
+    fn a_picked_folder_is_used_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        // Windows drops a space at the end of a name, so put it inside.
+        let odd = dir.path().join("My Stick ").join("in");
+        fs::create_dir_all(&odd).unwrap();
+        let odd = odd.parent().unwrap();
+        fs::create_dir_all(dir.path().join("My Stick")).unwrap();
+        assert_eq!(typed_folder(&odd.display().to_string()).unwrap(), odd);
     }
 
     #[test]
