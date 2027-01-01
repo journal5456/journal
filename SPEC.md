@@ -257,6 +257,9 @@ How it goes:
 - Names you gave people, mutes, and other local settings don't travel.
 - **A computer that has its own seed can't be linked**; it needs a new data folder. Its branches would clash with the main computer's.
 - **Each private key lives in one place.** Once an identity uses a key, it leaves the request's key file, so deleting a journal here (§12.2) really deletes its key. To get that identity back, make a new request.
+- **Linking again.** A computer you turned off, or one that ran out of keys, makes a new request. The new answer gives it a new key for each identity it already has, and the old key is deleted there. An old answer can't undo a turn-off the computer knows of.
+- **Starting over.** The new computer shows the same request until a key of it is used. If the answer was lost, or the main computer says it is off, *Start over* drops that request and makes a new one.
+- **Journals it only follows** become ones it is a member of.
 - **Exact files (v1).** Canonical CBOR (§13.1), one map each. Anything extra, missing, or repeated makes the file bad.
   - **Request**, at most 4 KB: `{0: "jrnl-link-request", 1: 1, 2: [public key]}`, with 1–64 keys. Its ID is the BLAKE3 Id of the file's bytes, and its sigil and name follow §4.7.
   - **Answer**, at most 8 MB: `{0: "jrnl-link-answer", 1: 1, 2: request ID, 3: [identity], 4: [journal]}`, with at most 64 identities and 1,000 journals.
@@ -274,7 +277,8 @@ How it goes:
   - **Someone else may have used it:** you see its latest entries in each journal, newest first, and mark the last one that was yours. The cut is that entry. They are shown in the order of the device's own chain, since a thief can claim any time.
   - **A revoke is final.** The client says so first, and shows how many entries go. It never certifies a turned-off key again, since that would bring the thief's entries back. A device you find again is linked again, with new keys.
   - What the device wrote that no peer has passed on yet is void too.
-- **Every journal on this computer counts,** put away or not. If one can't be opened, the client stops and names it, since a cut without it would void all the device wrote there. A journal you deleted from this computer can't be counted; the client says so.
+- **Only the main computer turns devices off.** Others hear of it when that computer next syncs, so use it online often. If its sync isn't running, the device is still turned off there, and the client says nobody else knows yet.
+- **Every journal on this computer counts,** put away or not. If one can't be opened, the client stops and names it, since a cut without it would void all the device wrote there. A folder left by a join that stopped halfway is skipped: nothing of yours can be in it. A journal you deleted from this computer can't be counted; the client says so.
 - **A device that finds itself turned off** says so, and stops offering to write.
 - **"Make this my main computer"** (*planned*, PLAN step 11), for when the main one is lost or replaced. On a linked computer, type the 24 words and pick a new passphrase. For each identity here, it:
   1. gets the newest log from peers, or warns you if none answer;
