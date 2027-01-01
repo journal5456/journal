@@ -230,12 +230,54 @@ jrnl-pair:<journal-id>?key=<public-key>&site=<site-name>
 - Write requests are JSON, from the site's own pages (`Origin` must be the public address), and may be up to about 192 KB. Each address may prepare 120 entries an hour and hand in 30. The whole site: 2,000 and 500. For these caps the gateway counts requests per address (an IPv6 /64 counts as one) for an hour, and then forgets them. It keeps at most so many addresses; when full, newcomers are told it is busy. Like the connection caps, this computer is not counted, since a proxy here speaks for many.
 - **Honest limit:** the gateway serves the page's code. A dishonest one could use a browser's keys while its page is open, or steal the words at sign-up. Moving to the app stops someone who has the keys, not someone who has the words. Only starting in the app avoids trusting a gateway; the sign-up page says so. A paired browser risks least: one journal, no moderating, 30 days.
 
+**Linking another computer** (*planned*, PLAN step 11). One computer is your **main computer**: it holds the seed. Others are **linked**: each has its own device keys and never sees the 24 words.
+
+| | Main | Linked |
+|---|---|---|
+| Read, post, comment, star, edit, delete, invite | yes | yes |
+| Moderate | yes | only where you turn it on |
+| Found or join a journal, change your name, link or turn off devices | yes | no: needs the seed |
+
+- **Why one:** two computers signing one identity log while apart would fill the same slot, which looks like a copied root key (§4.3). And a stolen linked computer can't become you.
+- **They are never both needed at once.** Linking passes two small files, by USB stick, shared disk, or any other way. So it works for one machine that starts either Linux or Windows: each system is its own device, with its own data folder.
+
+How it goes:
+1. **The new computer** offers *Link to my other computer* on its first screen. It makes 64 random device keys, keeps them, and saves a **link request**: their public halves. It shows the request's sigil and name. Write the name down if you can't see both screens at once.
+2. **The main computer** opens the request and shows the same sigil and name. You pick the journals, and type your passphrase. It signs an `app` cert for each journal's identity: all journals, one year, no `moderate`. **Each identity gets its own key from the request**, because one key in two logs would link them (§4.9). Then it saves a **link answer**.
+3. **The new computer** opens the answer, and is you in those journals. It fetches each one from its peers, and tries again later if none answer.
+
+- **The request holds no secret**: the private keys never leave the new computer. Only open a request you just made yourself: a yes lets that computer post as you.
+- **The answer holds no key, but it is private:** it shows that all these identities are you. Delete it after use; both screens say so.
+- **The answer holds,** for each journal: its link with peers, your identity's log and seed branch, and the main computer's public key there. You may add a copy of each journal (an export, §13.7), for when no other peer has it. It names its request.
+- **The new computer checks it like anything from a stranger:** size first (at most 8 MB without the copies, and 1,000 entries per log), then that each log is valid and certifies a key from this very request. Else it takes in nothing.
+- **More journals later:** the main computer remembers the keys not used yet. *Add journals* saves a new answer, with no new request. When the keys run out, make a new request.
+- **Mod power:** off at first. On the main computer you can turn it on for a linked computer, one journal at a time, where you have a role. That signs a new cert with `moderate` for the same key. Turning it off signs a new cert without it, then revokes the ones with it; the cut keeps all it did so far.
+- **Renewing:** the main computer renews linked computers' certs along with its own, when you type your passphrase and 60 days or fewer are left. The new cert travels by normal sync. Browsers are not renewed this way.
+- **Which keys are one computer** is kept only on the main computer's disk, with the name you gave it. The public label stays generic ("device 2").
+- Names you gave people, mutes, and other local settings don't travel.
+- **Honest limit:** two systems on one machine never meet. What you write on one reaches the other only through some other peer that is online, such as a friend or a seed.
+
 **Passkeys: skipped** for now (signature format awkwardness + current scrutiny).
 
 ### 4.5 Revocation
 - Revocation entries specify a **causal cut**: the last legitimate entry hashes from that key. Anything else signed by that key is void.
 - **One revoke covers every journal.** `id.device_revoke` lives in the owner's identity log, which every journal that identity is in reads; no journal admin is involved. Its cut lists the device's last good entry in **every** journal it wrote in. In a journal the cut lists nothing for, all of that device's entries are void, so a thief's posts there can't survive.
-- **"I lost this device"** in the client writes a revoke into **each** of the user's identity logs that certified the device (one per journal under the default of a new identity per journal), in one step. *Not built; we might do it later (TODO.md).*
+- **"I lost this device"** (*planned*, PLAN step 11). On the main computer, one step revokes the device in **each** of your identity logs that certified it. It syncs first, to get the device's latest entries; if no peer answers, it says so, and you may go on. Then you choose:
+  - **Everything on it was me:** the cut is its last entry in each journal, as with *Turn off*.
+  - **Someone else may have used it:** you see its latest entries in each journal, newest first, and mark the last one that was yours. The cut is that entry. They are shown in the order of the device's own chain, since a thief can claim any time.
+  - **A revoke is final.** The client says so first, and shows how many entries go. It never certifies a turned-off key again, since that would bring the thief's entries back. A device you find again is linked again, with new keys.
+  - What the device wrote that no peer has passed on yet is void too.
+- **Every journal on this computer counts,** put away or not. If one can't be opened, the client stops and names it, since a cut without it would void all the device wrote there. A journal you deleted from this computer can't be counted; the client says so.
+- **A device that finds itself turned off** says so, and stops offering to write.
+- **"Make this my main computer"** (*planned*, PLAN step 11), for when the main one is lost or replaced. On a linked computer, type the 24 words and pick a new passphrase. For each identity here, it:
+  1. gets the newest log from peers, or warns you if none answer;
+  2. rotates to the next root key. This beats anything the old main computer signs in that slot with the old root (§4.3);
+  3. gives itself an `app` cert with `moderate`;
+  4. lists your other devices, each with a *Keep* box left empty, and turns off the rest with the same two choices as above.
+  - **New identities skip ahead.** The old main computer may have used seed branches this one never heard of, and a branch used twice would give two identities the same root key. So new ones start at the next multiple of 1,000.
+  - An old main computer that sees it was turned off stops signing with the seed.
+  - **Honest limit:** the lost computer still holds the seed, locked with your passphrase. Someone who gets past that has the master secret, and rotating can't stop them (§4.6).
+- **No computer left** (*planned*, PLAN step 11): with the 24 words and a journal's link, a new computer follows the journal, finds the member whose inception root comes from one of the seed's first 10,000 branches, and goes on as above. Once per journal. This is the import in §4.4, for identities made in the app too.
 
 ### 4.6 Loss vs. compromise
 **No social recovery** (rejected as ripe for abuse). The design goal: a *lost* key is an inconvenience; a key *used by an attacker* is the threat.
@@ -292,6 +334,7 @@ jrnl-pair:<journal-id>?key=<public-key>&site=<site-name>
 - **Many unlinkable identities from one seed:** separate identities come from separate derivation branches of the same seed. They can't be linked unless the seed leaks; still one paper backup.
 - **New identity per journal by default.** Joining or founding a journal makes a fresh identity from the next seed branch, so your journals can't be linked. **Carrying an existing identity** (one name and reputation across journals) is a one-click option.
 - **Device cert scope defaults to `*`** (not a list of journals), so the public identity log doesn't reveal which journals you use.
+- **Honest limit: your devices can link your identities.** Linking, renewing, or losing a computer changes several of your identity logs at about the same time. Someone in two of your journals could guess that both are you.
 - **Generic device labels** by default ("device 1", not a machine name).
 - **Optional timestamp rounding** (to the hour) to hide time zone and routine. Safe because timestamps are display-only.
 - Invites inherently link inviter and invitee (that's how the invite tree works); anonymous users should know this.

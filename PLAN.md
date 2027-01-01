@@ -154,10 +154,8 @@ Done when:
   kept on disk) or delete it from this computer, and bring put-away
   journals back from the picker (SPEC §12.2).
 
-Adding a second desktop as the same person comes in step 9, with the
-same pairing a browser uses. So does "I lost this device" (SPEC §4.5):
-pairing records which cert in each journal belongs to which machine, so
-one click can revoke a lost machine everywhere.
+Adding a second desktop as the same person, and "I lost this device"
+(SPEC §4.5), come in step 11.
 
 ## Step 9: Web client (SPEC §3, §4.4)
 
@@ -254,3 +252,29 @@ Done when:
 - `cargo audit` and `cargo vet` are clean, and run in CI.
 - The security review is written down, and each issue is fixed or moved to TODO.md.
 - A tagged release builds the app for Linux and Windows.
+
+## Step 11: Your devices (SPEC §4.4, §4.5)
+
+More than one computer as the same person, and what to do when one is lost.
+
+Built in this order:
+
+- **A. Link, in the daemon.**
+  1. The link request and answer files: write, read, size checks, test vectors, and a fuzz target for each.
+  2. The new computer: make and keep the keys, and take in an answer.
+  3. The main computer: sign the certs, and remember which keys are which computer.
+- **B. Link, in the app.**
+  1. A home with no seed but linked identities ("linked"), and plain words where something needs the main computer.
+  2. The first screen's *Link to my other computer*, and the main computer's side on Your page.
+  3. *Add journals*, and adding copies of journals to an answer.
+- **C. Renew linked computers, and turn mod power on and off.**
+- **D. "I lost this device"**, with both choices, and the notice on a device that was turned off.
+- **E. "Make this my main computer".**
+- **F. Coming back with only the 24 words** and a journal's link. Fix the welcome page's words too.
+
+Done when:
+- Two homes that are never open at the same time can link, and both post as the same person.
+- No device key shows up in two identity logs.
+- A linked computer can't moderate until you turn it on, and can't after you turn it off.
+- A lost device's entries after the mark are void in every journal, put away or not, and the ones before it stay.
+- A new main computer works, and the old one can't undo it without the seed.
