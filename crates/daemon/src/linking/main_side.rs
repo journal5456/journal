@@ -19,14 +19,18 @@ use crate::home::Home;
 use crate::journals;
 use crate::json;
 use crate::linking::files::{
-    AnswerIdentity, AnswerJournal, LinkAnswer, MAX_ANSWER_JOURNALS, bad, plain_link, read_request,
-    request_id, whole_log, write_answer,
+    AnswerIdentity, AnswerJournal, LinkAnswer, MAX_ANSWER_BYTES, MAX_ANSWER_JOURNALS,
+    MAX_LOG_ENTRIES, bad, plain_link, read_answer, read_request, request_id, whole_log,
+    write_answer,
 };
 use crate::me::{self, MyIdentity, YEAR_MS};
 use crate::pairing::WEB_ACTIONS;
 
 const FILE: &str = "linked_computers.json";
 const TEMP_FILE: &str = "linked_computers.json.new";
+
+/// More than one new cert can take in an answer.
+const CERT_ROOM: usize = 2 * 1024;
 
 /// One computer you linked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,15 +173,47 @@ fn answer(
         this.pick_key(me.branch)?;
         may_certify(home, me, this)?;
     }
+    let mut answer = LinkAnswer {
+        request: *request,
+        identities: identities(home, &people)?,
+        journals,
+    };
+    must_fit(&answer)?;
     let this = this.clone();
     save(home, &all)?;
-
-    let mut identities = Vec::new();
     for me in &people {
         let key = this
             .key_for(me.branch)
             .ok_or(DaemonError::BadComputersFile)?;
         certify(home, seed, me, key, now)?;
+    }
+    answer.identities = identities(home, &people)?;
+    write_answer(&answer)
+}
+
+/// The other computer will take this, with room for a new cert in each
+/// log. It is read just as the other computer will.
+fn must_fit(answer: &LinkAnswer) -> Result<(), DaemonError> {
+    let bytes = write_answer(answer)?;
+    let room = answer.identities.len() * CERT_ROOM;
+    if bytes.len() + room > MAX_ANSWER_BYTES {
+        return Err(bad("it would be too big; pick fewer journals"));
+    }
+    if answer
+        .identities
+        .iter()
+        .any(|i| i.log.len() >= MAX_LOG_ENTRIES)
+    {
+        return Err(bad("one of your identities has too long a history"));
+    }
+    read_answer(&bytes)?;
+    Ok(())
+}
+
+/// Your identities as they are now, for an answer.
+fn identities(home: &Home, people: &[MyIdentity]) -> Result<Vec<AnswerIdentity>, DaemonError> {
+    let mut identities = Vec::new();
+    for me in people {
         let log = clean_log(home, me)?;
         identities.push(AnswerIdentity {
             branch: me.branch,
@@ -186,11 +222,7 @@ fn answer(
             log,
         });
     }
-    write_answer(&LinkAnswer {
-        request: *request,
-        identities,
-        journals,
-    })
+    Ok(identities)
 }
 
 /// Who you are in each journal. A fork shares its parent's identity, so
@@ -336,4 +368,28 @@ fn save(home: &Home, all: &[Computer]) -> Result<(), DaemonError> {
     fs::File::open(&temp)?.sync_all()?;
     fs::rename(&temp, home.dir().join(FILE))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_must_have_room_for_one_more_cert() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::at(dir.path().to_path_buf());
+        home.make_folders().unwrap();
+        let seed = Seed::from_bytes([7; 32]);
+        let me = me::new_identity(&home, &seed).unwrap();
+        let mut answer = LinkAnswer {
+            request: me.id,
+            identities: identities(&home, &[me]).unwrap(),
+            journals: Vec::new(),
+        };
+        must_fit(&answer).unwrap();
+        let entry = answer.identities[0].log[1].clone();
+        answer.identities[0].log.resize(MAX_LOG_ENTRIES, entry);
+        let error = must_fit(&answer).unwrap_err().to_string();
+        assert!(error.contains("too long a history"), "{error}");
+    }
 }

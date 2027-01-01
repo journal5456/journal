@@ -101,7 +101,7 @@ pub fn import(
 }
 
 /// The followed journal becomes one we are in, as this branch.
-fn become_member(home: &Home, journal: &Id, branch: u32) -> Result<(), DaemonError> {
+pub(crate) fn become_member(home: &Home, journal: &Id, branch: u32) -> Result<(), DaemonError> {
     let folder = folder_for(home, journal);
     fs::write(folder.join("me"), branch.to_string())?;
     let mark = folder.join(follow::MARK);

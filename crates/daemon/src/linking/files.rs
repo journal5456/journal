@@ -23,7 +23,7 @@ pub const REQUEST_KEYS: usize = 64;
 pub const MAX_REQUEST_BYTES: usize = 4 * 1024;
 pub const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_ANSWER_JOURNALS: usize = 1_000;
-const MAX_LOG_ENTRIES: usize = 1_000;
+pub const MAX_LOG_ENTRIES: usize = 1_000;
 
 const REQUEST_KIND: &str = "jrnl-link-request";
 const ANSWER_KIND: &str = "jrnl-link-answer";

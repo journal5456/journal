@@ -7,18 +7,22 @@ use std::io::ErrorKind;
 use journal_core::Id;
 use journal_store::{IdentityStore, JournalStore};
 use journal_sync::join::JoinLogin;
+use journal_sync::peers::KnownPeers;
 use journal_sync::session::Me;
 use serde::{Deserialize, Serialize};
 
 use crate::error::DaemonError;
+use crate::follow::is_followed;
 use crate::home::Home;
 use crate::journals::folder_for;
+use crate::known_peers;
 use crate::linking::files::{AnswerJournal, bad};
 use crate::links::{Link, read_link};
 use crate::me;
 use crate::net_join::{FirstSync, fetch_from_any, first_sync, peers_to_try, start_copy};
-use crate::node::Node;
+use crate::node::{Node, PeerAddr};
 use crate::peer::Via;
+use crate::web_import::become_member;
 
 const FILE: &str = "waiting.json";
 const TEMP_FILE: &str = "waiting.json.new";
@@ -26,7 +30,7 @@ const TEMP_FILE: &str = "waiting.json.new";
 /// A journal still to fetch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Waiting {
-    branch: u32,
+    pub(crate) branch: u32,
     link: String,
     pub name: String,
 }
@@ -35,6 +39,16 @@ impl Waiting {
     pub fn journal(&self) -> Option<Id> {
         read_link(&self.link).ok().map(|link| link.journal)
     }
+}
+
+/// What an answer's journals changed here.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Taken {
+    /// How many are newly waiting to be fetched.
+    pub waiting: usize,
+    /// Ones we only followed: we are a member there now, so a server that
+    /// has one open must open it again.
+    pub joined: Vec<Id>,
 }
 
 /// The journals still to fetch.
@@ -48,15 +62,21 @@ pub fn waiting(home: &Home) -> Result<Vec<Waiting>, DaemonError> {
         .map_err(|_| bad("the list of journals to fetch is damaged; open the answer again"))
 }
 
-/// Add journals we don't have yet. Returns how many are new. A damaged
-/// list is replaced: the answer says it all again.
-pub(crate) fn add_waiting(home: &Home, journals: &[AnswerJournal]) -> Result<usize, DaemonError> {
+/// Put journals we don't have yet on the list, and become a member of ones
+/// we only follow. A damaged list is replaced: the answer says it all again.
+pub(crate) fn take_journals(home: &Home, journals: &[AnswerJournal]) -> Result<Taken, DaemonError> {
     let mut all = waiting(home).unwrap_or_default();
-    let mut new = 0;
+    let mut taken = Taken::default();
     for journal in journals {
         let id = read_link(&journal.link)?.journal;
-        if folder_for(home, &id).exists() {
-            continue;
+        match have(home, &id) {
+            Have::Whole => continue,
+            Have::Followed => {
+                become_member(home, &id, journal.branch)?;
+                taken.joined.push(id);
+                continue;
+            }
+            Have::Nothing | Have::Half => {}
         }
         let item = Waiting {
             branch: journal.branch,
@@ -68,12 +88,35 @@ pub(crate) fn add_waiting(home: &Home, journals: &[AnswerJournal]) -> Result<usi
             Some(old) => *old = item,
             None => {
                 all.push(item);
-                new += 1;
+                taken.waiting += 1;
             }
         }
     }
     save(home, &all)?;
-    Ok(new)
+    Ok(taken)
+}
+
+/// How much of a journal is in its folder here.
+enum Have {
+    Nothing,
+    /// A fetch stopped halfway. `me` is written last, so without it
+    /// nothing can have opened or used the folder.
+    Half,
+    Followed,
+    Whole,
+}
+
+fn have(home: &Home, journal: &Id) -> Have {
+    let folder = folder_for(home, journal);
+    if is_followed(home, journal) {
+        Have::Followed
+    } else if folder.join("me").exists() {
+        Have::Whole
+    } else if folder.exists() {
+        Have::Half
+    } else {
+        Have::Nothing
+    }
 }
 
 /// Fetch one waiting journal from its link's peers and `via`. On success
@@ -86,7 +129,14 @@ pub async fn fetch_waiting(
 ) -> Result<(), DaemonError> {
     let link = read_link(&item.link)?;
     let folder = folder_for(home, &link.journal);
-    if !folder.exists() {
+    let have = have(home, &link.journal);
+    if matches!(have, Have::Followed) {
+        become_member(home, &link.journal, item.branch)?;
+    }
+    if matches!(have, Have::Half) {
+        fs::remove_dir_all(&folder)?;
+    }
+    if matches!(have, Have::Nothing | Have::Half) {
         let fetched = fetch(home, item, &link, via, node).await;
         if fetched.is_err() && folder.exists() {
             // Leave nothing half done, so trying again starts clean.
@@ -125,9 +175,7 @@ async fn fetch(
     let peers = peers_to_try(link, via);
     let (start, from) = fetch_from_any(node, &peers, link.journal, &login).await?;
     let (store, identity_store, identities) = start_copy(home, link, &start)?;
-    let folder = folder_for(home, &link.journal);
-    fs::write(folder.join("me"), item.branch.to_string())?;
-    fs::write(folder.join("name"), &item.name)?;
+    finish_folder(home, item, link, &from)?;
     let first = FirstSync {
         store,
         identity_store,
@@ -139,6 +187,26 @@ async fn fetch(
     Ok(())
 }
 
+/// The small local files, before the first sync: if we are stopped in it,
+/// the journal opens next time and goes on. `me` is last: see `Have`.
+fn finish_folder(
+    home: &Home,
+    item: &Waiting,
+    link: &Link,
+    from: &PeerAddr,
+) -> Result<(), DaemonError> {
+    let mut peers = KnownPeers::new();
+    peers.add(from.id, from.addr);
+    for id in &link.peers {
+        peers.add(*id, None);
+    }
+    known_peers::save(home, &link.journal, &peers)?;
+    let folder = folder_for(home, &link.journal);
+    fs::write(folder.join("name"), &item.name)?;
+    fs::write(folder.join("me"), item.branch.to_string())?;
+    Ok(())
+}
+
 /// Save to a new file first, then swap it in.
 fn save(home: &Home, all: &[Waiting]) -> Result<(), DaemonError> {
     let text = serde_json::to_string(all).map_err(|_| DaemonError::BadSettings)?;
@@ -146,4 +214,37 @@ fn save(home: &Home, all: &[Waiting]) -> Result<(), DaemonError> {
     fs::write(&temp, text)?;
     fs::rename(&temp, home.link_dir().join(FILE))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stop_during_the_first_sync_leaves_peers_to_go_on_with() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::at(dir.path().to_path_buf());
+        let id = Id::hash_of(b"journal");
+        fs::create_dir_all(folder_for(&home, &id)).unwrap();
+        assert!(matches!(have(&home, &id), Have::Half));
+        let text = format!(
+            "jrnl:{}?peer={}",
+            crate::hex::id_to_hex(&id),
+            "02".repeat(32)
+        );
+        let item = Waiting {
+            branch: 3,
+            link: text.clone(),
+            name: "Club".to_string(),
+        };
+        let from = PeerAddr {
+            id: [1; 32],
+            addr: None,
+        };
+        finish_folder(&home, &item, &read_link(&text).unwrap(), &from).unwrap();
+        assert!(matches!(have(&home, &id), Have::Whole));
+        let known = known_peers::load(&home, &id).unwrap();
+        let ids: Vec<[u8; 32]> = known.all().iter().map(|p| p.id).collect();
+        assert_eq!(ids, [[1; 32], [2; 32]]);
+    }
 }

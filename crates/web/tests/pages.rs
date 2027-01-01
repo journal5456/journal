@@ -7,6 +7,7 @@ mod support;
 
 use journal_core::{Id, Seed};
 use journal_daemon::hex::{digest_hex, id_to_hex};
+use journal_daemon::linking::new_side;
 use journal_daemon::server::Server;
 use journal_daemon::{Home, Network, journals};
 use journal_web::keyless::must_hold_no_keys;
@@ -156,6 +157,11 @@ fn a_data_folder_with_keys_is_refused() {
     std::fs::write(home.dir().join("seed.sealed"), "sealed").unwrap();
     assert!(must_hold_no_keys(&home).is_err(), "a sealed seed");
     std::fs::remove_file(home.dir().join("seed.sealed")).unwrap();
+
+    new_side::make_request(&home).unwrap();
+    assert!(must_hold_no_keys(&home).is_err(), "keys waiting for a link");
+    std::fs::remove_dir_all(home.link_dir()).unwrap();
+    assert!(must_hold_no_keys(&home).is_ok(), "none again");
 
     journals::create(&home, &Seed::from_bytes([7; 32]), "Club", false).unwrap();
     assert!(must_hold_no_keys(&home).is_err(), "a device key");

@@ -9,13 +9,14 @@ use std::path::Path;
 
 use journal_core::identity::{Action, DeviceKind, IdentityFacts};
 use journal_core::{Id, PublicKey, Seed};
+use journal_daemon::delete_local::{delete_local, sharing_key};
 use journal_daemon::devices::{self, read_log};
 use journal_daemon::fork::{ForkPlan, fork};
 use journal_daemon::hex::digest_hex;
 use journal_daemon::linking::fetch::waiting;
 use journal_daemon::linking::files::{read_answer, read_request, request_id};
 use journal_daemon::linking::main_side::{JournalToLink, add_journals, computers, link, preview};
-use journal_daemon::linking::new_side::{make_request, take_answer};
+use journal_daemon::linking::new_side::{make_request, start_over, take_answer};
 use journal_daemon::links::peers_link;
 use journal_daemon::sign::now_ms;
 use journal_daemon::turn_off::turn_off;
@@ -102,7 +103,7 @@ fn link_file(home: &Home) -> String {
 fn the_new_computer_is_the_same_people_with_its_own_keys() {
     let s = setup();
     let answer = s.link(&s.items).unwrap();
-    assert_eq!(take_answer(&s.new, &answer).unwrap(), 2);
+    assert_eq!(take_answer(&s.new, &answer).unwrap().waiting, 2);
 
     let (main, new) = (me::list(&s.main).unwrap(), me::list(&s.new).unwrap());
     assert_eq!(new.len(), 2);
@@ -159,7 +160,7 @@ fn journals_can_be_added_later_with_no_new_request() {
     take_answer(&s.new, &s.link(&s.items[..1]).unwrap()).unwrap();
     let request = computers(&s.main).unwrap()[0].request().unwrap();
     let more = add_journals(&s.main, &seed(), &request, &s.items, now_ms()).unwrap();
-    assert_eq!(take_answer(&s.new, &more).unwrap(), 1, "one is new");
+    assert_eq!(take_answer(&s.new, &more).unwrap().waiting, 1, "one is new");
     assert_eq!(me::list(&s.new).unwrap().len(), 2);
     assert_eq!(s.certified(&s.ids[0]).len(), 2, "no second cert");
     assert_ne!(make_request(&s.new).unwrap(), s.request, "that one is used");
@@ -176,7 +177,7 @@ fn doing_either_side_again_changes_nothing() {
     assert_eq!(s.link(&s.items).unwrap(), answer);
     take_answer(&s.new, &answer).unwrap();
     let before: Vec<Id> = me::list(&s.new).unwrap().iter().map(|m| m.id).collect();
-    assert_eq!(take_answer(&s.new, &answer).unwrap(), 0);
+    assert_eq!(take_answer(&s.new, &answer).unwrap().waiting, 0);
     let after: Vec<Id> = me::list(&s.new).unwrap().iter().map(|m| m.id).collect();
     assert_eq!(before, after);
 }
@@ -212,7 +213,7 @@ fn a_fork_uses_its_parents_identity_and_key() {
     let answer = s.link(&[s.items[0].clone(), item]).unwrap();
     let read = read_answer(&answer).unwrap();
     assert_eq!((read.identities.len(), read.journals.len()), (1, 2));
-    assert_eq!(take_answer(&s.new, &answer).unwrap(), 2);
+    assert_eq!(take_answer(&s.new, &answer).unwrap().waiting, 2);
 }
 
 #[test]
@@ -431,4 +432,137 @@ fn an_answer_from_someone_else_cannot_replace_who_you_are() {
     let after = me::list(&s.new).unwrap();
     assert_eq!((after.len(), after[0].id), (1, before));
     assert_eq!(waiting(&s.new).unwrap().len(), 1);
+}
+
+/// Turn the linked computer off in both journals.
+fn turn_off_everywhere(s: &Setup) {
+    let linked = computers(&s.main).unwrap();
+    for id in &s.ids {
+        let me = journals::me_in(&s.main, id).unwrap();
+        let key = linked.last().unwrap().key_for(me.branch).unwrap();
+        turn_off(&s.main, &seed(), &me, &key, Vec::new()).unwrap();
+    }
+}
+
+#[test]
+fn a_computer_turned_off_can_be_linked_again_with_new_keys() {
+    let s = setup();
+    let old_answer = s.link(&s.items).unwrap();
+    take_answer(&s.new, &old_answer).unwrap();
+    let old: Vec<PublicKey> = keys_here(&s.new);
+    turn_off_everywhere(&s);
+
+    let request = make_request(&s.new).unwrap();
+    let answer = link(&s.main, &seed(), &request, "laptop", &s.items, now_ms()).unwrap();
+    take_answer(&s.new, &answer).unwrap();
+    let new = keys_here(&s.new);
+    assert_eq!(new.len(), 2);
+    assert!(new.iter().all(|key| !old.contains(key)));
+    for me in me::list(&s.new).unwrap() {
+        let (_, state) = read_log(&s.new, &me).unwrap();
+        let mine = me.device.public_key();
+        let live = |r: &&journal_core::identity::CertRecord| {
+            r.cert.device_pub == mine && r.revoked.is_none()
+        };
+        assert!(state.certs.iter().find(live).is_some());
+    }
+    // Opening the old answer again can't bring the old keys back.
+    assert!(take_answer(&s.new, &old_answer).is_err());
+    assert_eq!(keys_here(&s.new), new);
+}
+
+fn keys_here(home: &Home) -> Vec<PublicKey> {
+    let mine = me::list(home).unwrap();
+    mine.iter().map(|m| m.device.public_key()).collect()
+}
+
+#[test]
+fn starting_over_gets_past_a_request_that_was_turned_off() {
+    let s = setup();
+    // Its answer never got here, and then it was turned off.
+    s.link(&s.items).unwrap();
+    turn_off_everywhere(&s);
+    assert_eq!(
+        make_request(&s.new).unwrap(),
+        s.request,
+        "still the old one"
+    );
+    let request = start_over(&s.new).unwrap();
+    assert_ne!(request, s.request);
+    let files = fs::read_dir(s.new.link_dir()).unwrap();
+    assert_eq!(files.count(), 1, "the old keys are gone");
+    assert_eq!(make_request(&s.new).unwrap(), request);
+    let answer = link(&s.main, &seed(), &request, "laptop", &s.items, now_ms()).unwrap();
+    assert_eq!(take_answer(&s.new, &answer).unwrap().waiting, 2);
+}
+
+#[test]
+fn a_journal_only_followed_becomes_one_you_are_in() {
+    let s = setup();
+    // As following it would have left it.
+    let folder = journals::folder_for(&s.new, &s.ids[0]);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("follow"), "").unwrap();
+    let taken = take_answer(&s.new, &s.link(&s.items).unwrap()).unwrap();
+    assert_eq!((taken.waiting, taken.joined), (1, vec![s.ids[0]]));
+    assert!(!folder.join("follow").exists());
+    assert_eq!(journals::me_in(&s.new, &s.ids[0]).unwrap().branch, 0);
+}
+
+#[test]
+fn a_key_stays_while_a_fork_still_waits_for_it() {
+    let s = setup();
+    let parent = journals::open(&s.main, &digest_hex(&s.ids[0])).unwrap();
+    let plan = ForkPlan {
+        name: "Fork".to_string(),
+        private: false,
+        co_admins: Vec::new(),
+        keep_mods: false,
+    };
+    let me = journals::me_in(&s.main, &s.ids[0]).unwrap();
+    let made = fork(&s.main, &parent.store, me, parent.identities.clone(), &plan).unwrap();
+    let item = JournalToLink {
+        name: "Fork".to_string(),
+        link: peers_link(&made.store, &[[9; 32]]),
+    };
+    let answer = s.link(&[s.items[0].clone(), item]).unwrap();
+    take_answer(&s.new, &answer).unwrap();
+    // The parent was fetched; the fork was not.
+    let folder = journals::folder_for(&s.new, &s.ids[0]);
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("me"), "0").unwrap();
+    let sharing = sharing_key(&s.new, &s.ids[0]).unwrap();
+    assert_eq!(sharing.len(), 1);
+    assert_eq!(sharing[0].name, "Fork");
+    delete_local(&s.new, &s.ids[0]).unwrap();
+    assert_eq!(me::list(&s.new).unwrap().len(), 1, "the key is still here");
+}
+
+#[test]
+fn nothing_is_signed_for_an_answer_the_other_side_would_refuse() {
+    let s = setup();
+    let mut items = s.items.clone();
+    items[1].name = "x".repeat(65);
+    assert!(matches!(s.link(&items), Err(DaemonError::BadLinkFile(_))));
+    assert_eq!(s.certified(&s.ids[0]).len(), 1);
+    assert!(computers(&s.main).unwrap().is_empty());
+}
+
+#[test]
+fn an_old_answer_does_not_undo_a_turn_off_we_know_of() {
+    let s = setup();
+    let old_answer = s.link(&s.items).unwrap();
+    turn_off_everywhere(&s);
+    // The news came some other way, such as by sync.
+    let store = journal_store::IdentityStore::open(&s.new.identities_dir()).unwrap();
+    for me in me::list(&s.main).unwrap() {
+        store.add_many(&read_log(&s.main, &me).unwrap().0).unwrap();
+    }
+    assert!(matches!(
+        take_answer(&s.new, &old_answer),
+        Err(DaemonError::BadLinkFile(
+            "an identity in it has no live key from this computer"
+        ))
+    ));
+    assert!(me::list(&s.new).unwrap().is_empty());
 }

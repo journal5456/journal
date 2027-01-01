@@ -109,14 +109,21 @@ async fn two_computers_never_on_together_are_one_person() {
     let request = make_request(&windows).unwrap();
     let items = [item(&linux, &id, &peer_of(&site))];
     let answer = link(&linux, &seed(), &request, "windows", &items, now_ms()).unwrap();
-    assert_eq!(take_answer(&windows, &answer).unwrap(), 1);
+    assert_eq!(take_answer(&windows, &answer).unwrap().waiting, 1);
 
     let mut on_windows = start(&windows).await;
+    // An earlier try was cut off: its folder is there, but not whole.
+    let half = folder_for(&windows, &id);
+    std::fs::create_dir(&half).unwrap();
+    std::fs::write(half.join("junk"), "half").unwrap();
     let next = waiting(&windows).unwrap().remove(0);
     fetch_waiting(&windows, &next, via(&site), on_windows.node())
         .await
         .unwrap();
     assert!(waiting(&windows).unwrap().is_empty());
+    assert!(!half.join("junk").exists());
+    let known = journal_daemon::known_peers::load(&windows, &id).unwrap();
+    assert!(known.all().iter().any(|p| p.id == site.node().id()));
     on_windows.add(&windows, &id, "Club").await.unwrap();
     let second = post(&on_windows, &id, "from windows").unwrap();
     sync(&on_windows, &site, &id).await;

@@ -12,6 +12,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use journal_core::identity::{IdentityState, build_identity};
 use journal_core::{Id, PublicKey, SecretKey, Zeroizing};
 use journal_store::IdentityStore;
 
@@ -19,6 +20,7 @@ use crate::error::DaemonError;
 use crate::hex::{from_hex, id_to_hex, to_hex};
 use crate::home::{Home, create_private_file, make_private_dir};
 use crate::linking::fetch;
+use crate::linking::fetch::Taken;
 use crate::linking::files::{
     AnswerIdentity, LinkAnswer, LinkRequest, REQUEST_KEYS, bad, read_answer, request_id,
     write_request,
@@ -34,7 +36,8 @@ struct LinkKey {
 }
 
 /// A link request to take to the main computer. The same one comes back
-/// until one of its keys is used, so saving it twice does no harm.
+/// until one of its keys is used, so saving it twice does no harm. If the
+/// main computer says it is off, `start_over` is the way on.
 pub fn make_request(home: &Home) -> Result<Vec<u8>, DaemonError> {
     must_have_no_seed(home)?;
     home.make_folders()?;
@@ -42,6 +45,22 @@ pub fn make_request(home: &Home) -> Result<Vec<u8>, DaemonError> {
     if let Some(keys) = unused_request(home)? {
         return request_of(&keys);
     }
+    fresh_request(home)
+}
+
+/// Drop any request not used yet, and make a fresh one. For when the main
+/// computer turned the old one off, or its answer was lost.
+pub fn start_over(home: &Home) -> Result<Vec<u8>, DaemonError> {
+    must_have_no_seed(home)?;
+    home.make_folders()?;
+    make_private_dir(&home.link_dir())?;
+    while let Some(keys) = unused_request(home)? {
+        fs::remove_file(keys_path(home, &request_id(&request_of(&keys)?)))?;
+    }
+    fresh_request(home)
+}
+
+fn fresh_request(home: &Home) -> Result<Vec<u8>, DaemonError> {
     let mut keys = Vec::new();
     for _ in 0..REQUEST_KEYS {
         let secret = Zeroizing::new(random_32()?);
@@ -57,8 +76,8 @@ pub fn make_request(home: &Home) -> Result<Vec<u8>, DaemonError> {
 
 /// Be the same person as on the main computer, in the answer's journals.
 /// All of it is checked first: a bad answer changes nothing. Then
-/// `fetch::fetch_waiting` gets the journals. Returns how many are new.
-pub fn take_answer(home: &Home, bytes: &[u8]) -> Result<usize, DaemonError> {
+/// `fetch::fetch_waiting` gets the journals.
+pub fn take_answer(home: &Home, bytes: &[u8]) -> Result<Taken, DaemonError> {
     must_have_no_seed(home)?;
     let answer = read_answer(bytes)?;
     let path = keys_path(home, &answer.request);
@@ -66,25 +85,31 @@ pub fn take_answer(home: &Home, bytes: &[u8]) -> Result<usize, DaemonError> {
         return Err(bad("it is for some other computer"));
     }
     let mut keys = load_keys(&path)?;
-    let used = pick_keys(&answer, &keys)?;
+    let store = IdentityStore::open(&home.identities_dir())?;
+    let used = pick_keys(&store, &answer, &keys)?;
     let mine = me::list(home)?;
-    let mut new = Vec::new();
+    let mut changes = Vec::new();
     for (identity, at) in answer.identities.iter().zip(&used) {
-        if !already_mine(&mine, identity, &keys[*at].public)? {
-            if keys[*at].secret.is_none() {
-                return Err(bad("its key was deleted here; make a new link request"));
-            }
-            new.push((identity, *at));
+        let change = change_for(&mine, identity, &keys[*at].public)?;
+        if change != Change::Nothing && keys[*at].secret.is_none() {
+            return Err(bad(
+                "its key was deleted or replaced here; make a new link request",
+            ));
         }
+        changes.push((identity, *at, change));
     }
 
-    let store = IdentityStore::open(&home.identities_dir())?;
     for identity in &answer.identities {
         store.add_many(&identity.log)?;
     }
-    for (identity, at) in new {
-        if let Some(secret) = &keys[at].secret {
-            me::take_key(home, identity.branch, &identity.state.id, secret)?;
+    for (identity, at, change) in changes {
+        let Some(secret) = &keys[at].secret else {
+            continue;
+        };
+        match change {
+            Change::Nothing => {}
+            Change::New => me::take_key(home, identity.branch, &identity.state.id, secret)?,
+            Change::NewKey => me::replace_key(home, identity.branch, secret)?,
         }
     }
     // Each key now lives in `me/` alone, so deleting it there is enough.
@@ -92,7 +117,7 @@ pub fn take_answer(home: &Home, bytes: &[u8]) -> Result<usize, DaemonError> {
         keys[at].secret = None;
     }
     save_keys(&path, &keys)?;
-    fetch::add_waiting(home, &answer.journals)
+    fetch::take_journals(home, &answer.journals)
 }
 
 fn must_have_no_seed(home: &Home) -> Result<(), DaemonError> {
@@ -104,10 +129,19 @@ fn must_have_no_seed(home: &Home) -> Result<(), DaemonError> {
 
 /// For each identity, which of our keys its log certifies. One key each:
 /// a key in two logs would link them in public.
-fn pick_keys(answer: &LinkAnswer, keys: &[LinkKey]) -> Result<Vec<usize>, DaemonError> {
+fn pick_keys(
+    store: &IdentityStore,
+    answer: &LinkAnswer,
+    keys: &[LinkKey],
+) -> Result<Vec<usize>, DaemonError> {
     let mut used = Vec::new();
     for identity in &answer.identities {
-        let at = live_key(identity, keys)?;
+        // With what we know already: an old answer may miss a later revoke.
+        let mut log = store.entries(&identity.state.id)?;
+        log.extend(identity.log.iter().cloned());
+        let state = build_identity(&identity.state.id, &log)
+            .map_err(|_| bad("an identity in it is damaged"))?;
+        let at = live_key(&state, keys)?;
         if used.contains(&at) {
             return Err(bad("two identities in it share a key"));
         }
@@ -116,9 +150,9 @@ fn pick_keys(answer: &LinkAnswer, keys: &[LinkKey]) -> Result<Vec<usize>, Daemon
     Ok(used)
 }
 
-fn live_key(identity: &AnswerIdentity, keys: &[LinkKey]) -> Result<usize, DaemonError> {
+fn live_key(state: &IdentityState, keys: &[LinkKey]) -> Result<usize, DaemonError> {
     let mut found = None;
-    for record in &identity.state.certs {
+    for record in &state.certs {
         let key = record.cert.device_pub;
         let Some(at) = keys.iter().position(|k| k.public == key) else {
             continue;
@@ -133,24 +167,36 @@ fn live_key(identity: &AnswerIdentity, keys: &[LinkKey]) -> Result<usize, Daemon
     found.ok_or(bad("an identity in it has no live key from this computer"))
 }
 
-/// True if we took this identity on before. An error if it clashes with
-/// one we have.
-fn already_mine(
+/// What taking in an identity changes here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Change {
+    /// We took it on before, with this key.
+    Nothing,
+    New,
+    /// We have it, but this computer was linked again with a new key.
+    NewKey,
+}
+
+/// An error if it clashes with an identity we have.
+fn change_for(
     mine: &[MyIdentity],
     identity: &AnswerIdentity,
     key: &PublicKey,
-) -> Result<bool, DaemonError> {
+) -> Result<Change, DaemonError> {
     let id = identity.state.id;
     let Some(have) = mine
         .iter()
         .find(|m| m.branch == identity.branch || m.id == id)
     else {
-        return Ok(false);
+        return Ok(Change::New);
     };
-    if have.branch != identity.branch || have.id != id || have.device.public_key() != *key {
+    if have.branch != identity.branch || have.id != id {
         return Err(bad("it clashes with an identity already here"));
     }
-    Ok(true)
+    if have.device.public_key() != *key {
+        return Ok(Change::NewKey);
+    }
+    Ok(Change::Nothing)
 }
 
 fn request_of(keys: &[LinkKey]) -> Result<Vec<u8>, DaemonError> {
