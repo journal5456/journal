@@ -87,7 +87,7 @@ function requestParts() {
   const parts = [
     key,
     el("p", "", "Your main computer will show the same picture and name. Write the name down if you can't see both screens."),
-    pathRow("folder", "Folder to save it in, like /media/usb", "Save request", save),
+    pathRow("folder", "Folder to save it in", "Save request", save, api.browseFolder),
   ];
   if (flow.saved) parts.push(savedLine(flow.saved));
   const over = async () => {
@@ -113,8 +113,9 @@ function answerParts() {
     close();
     opened();
   };
+  const browse = () => api.browseLinkFile("answer");
   return [
-    pathRow("answer", "The folder it is in, or the file", "Open answer", open),
+    pathRow("answer", "The folder it is in, or the file", "Open answer", open, browse, true),
     privateHint(),
   ];
 }
@@ -130,7 +131,9 @@ export function savedLine(path) {
   return line;
 }
 
-function pathRow(key, placeholder, label, run) {
+// `browse()` resolves to the path you picked, or null. With `atOnce`,
+// picking is enough: no need to press the button too.
+function pathRow(key, placeholder, label, run, browse, atOnce) {
   const box = el("input", "title-box");
   box.placeholder = placeholder;
   box.autocomplete = "off";
@@ -143,7 +146,18 @@ function pathRow(key, placeholder, label, run) {
     if (event.key === "Enter") step.run(run);
   });
   const row = el("div", "form-buttons");
-  row.append(box, button("send", label, () => step.run(run)));
+  const pick = async () => {
+    const path = await browse();
+    if (!path) return;
+    flow[key] = path;
+    box.value = path;
+    if (atOnce) await run();
+  };
+  row.append(
+    box,
+    button("link", "Browse…", () => step.run(pick)),
+    button("send", label, () => step.run(run)),
+  );
   return row;
 }
 

@@ -8,6 +8,7 @@
 mod admins;
 mod approvals;
 mod blocking;
+mod browse;
 mod commands;
 mod create;
 mod devices;
@@ -55,6 +56,7 @@ fn main() {
         std::process::exit(1);
     };
     let built = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new(home))
         .invoke_handler(tauri::generate_handler![
             commands::journals,
@@ -114,6 +116,8 @@ fn main() {
             devices::pair_browser,
             devices::turn_off_device,
             devices::change_passphrase,
+            browse::browse_folder,
+            browse::browse_link_file,
             linking::preview_link,
             linking::linked_computers,
             linking::journals_to_link,

@@ -131,6 +131,11 @@ export const pairBrowser = (code, passphrase) => call("pair_browser", { code, pa
 export const turnOffDevice = (cert, passphrase) => call("turn_off_device", { cert, passphrase });
 export const changePassphrase = (old, next) => call("change_passphrase", { old, new: next });
 
+// The system's own window to pick a folder, or a link file: "request" or
+// "answer". Resolves to its path, or null if you closed it.
+export const browseFolder = () => call("browse_folder");
+export const browseLinkFile = (kind) => call("browse_link_file", { kind });
+
 // Linking, on the new computer (SPEC §4.4). Requests are { key_name,
 // key_sigil }; saving one resolves to its path.
 export const linkRequest = () => call("link_request");

@@ -15,6 +15,8 @@
     "allow-pair-browser",
     "allow-turn-off-device",
     "allow-change-passphrase",
+    "allow-browse-folder",
+    "allow-browse-link-file",
     "allow-preview-link",
     "allow-linked-computers",
     "allow-journals-to-link",

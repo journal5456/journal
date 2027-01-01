@@ -91,11 +91,19 @@ function openStep() {
     if (event.key === "Enter") step.run(open);
   });
   const row = el("div", "form-buttons");
+  // Picking a file is enough; no need to press Open too.
+  const browse = async () => {
+    const file = await api.browseLinkFile("request");
+    if (!file) return;
+    flow.path = file;
+    box.value = file;
+    await open();
+  };
   row.append(button("send", "Open request", () => step.run(open)), button("link", "Cancel", leave));
   return [
     el("h1", "", "Link another computer"),
     el("p", "", "On the other computer, open the app and pick “Link to my other computer”. Save its link request on a USB stick or a disk both can see. Then open it here."),
-    box,
+    withBrowse(box, browse),
     row,
   ];
 }
@@ -109,7 +117,7 @@ function pickStep() {
   for (const journal of flow.journals) parts.push(journalRow(journal));
   parts.push(
     el("h2", "", "Save the answer"),
-    textBox("folder", "Folder to save it in, like /media/usb"),
+    folderRow(),
     ...sendParts(),
   );
   return parts;
@@ -178,6 +186,22 @@ function savedStep() {
     row,
   );
   return parts;
+}
+
+function folderRow() {
+  const box = textBox("folder", "Folder to save it in");
+  return withBrowse(box, async () => {
+    const folder = await api.browseFolder();
+    if (!folder) return;
+    flow.folder = folder;
+    box.value = folder;
+  });
+}
+
+function withBrowse(box, browse) {
+  const row = el("div", "form-buttons");
+  row.append(box, button("link", "Browse…", () => step.run(browse)));
+  return row;
 }
 
 function textBox(key, placeholder, max) {

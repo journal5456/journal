@@ -59,6 +59,8 @@ const COMMANDS: &[&str] = &[
     "pair_browser",
     "turn_off_device",
     "change_passphrase",
+    "browse_folder",
+    "browse_link_file",
     "preview_link",
     "linked_computers",
     "journals_to_link",
