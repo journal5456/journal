@@ -237,7 +237,9 @@ jrnl-pair:<journal-id>?key=<public-key>&site=<site-name>
 | Read, post, comment, star, edit, delete, invite | yes | yes |
 | Moderate | yes | only where you turn it on |
 | Found or join a journal, change your name, link or turn off devices | yes | no: needs the seed |
+| Fork, start or join a new volume, archive | yes | no, even with mod power |
 
+- **Big steps are for the main computer alone.** Most need the seed; the rest would work without it, but one rule is easier to follow. A journal you get this way reaches a linked computer with *Add journals*.
 - **Why one:** two computers signing one identity log while apart would fill the same slot, which looks like a copied root key (§4.3). And a stolen linked computer can't become you.
 - **They are never both needed at once.** Linking passes two small files, by USB stick, shared disk, or any other way. So it works for one machine that starts either Linux or Windows: each system is its own device, with its own data folder.
 
