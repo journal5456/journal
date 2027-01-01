@@ -62,7 +62,7 @@ pub async fn join_fork_online(
         snapshot: link.snapshot,
     };
     let peers = peers_to_try(link, via);
-    let (start, from) = fetch_from_any(node, &peers, link.journal, &login).await?;
+    let (start, from) = fetch_from_any(node.dialer(), &peers, link.journal, &login).await?;
     // The parent is locked only while the fork is built, never across a wait.
     let made = match parent_shared.lock() {
         Ok(held) => start_fork(home, link, branch, &start, &held.store, identity_store),
@@ -80,7 +80,7 @@ pub async fn join_fork_online(
                 me: login.me,
             };
             let member = |store: &JournalStore| store.state().current().is_member(&id);
-            first_sync(home, link, first, from, node, member).await
+            first_sync(home, link, first, from, node.dialer(), member).await
         }
         Err(error) => Err(error),
     };

@@ -54,7 +54,7 @@ pub async fn follow_online(
         snapshot: link.snapshot,
     };
     let peers = peers_to_try(link, via);
-    let (start, from) = fetch_from_any(node, &peers, link.journal, &nobody).await?;
+    let (start, from) = fetch_from_any(node.dialer(), &peers, link.journal, &nobody).await?;
     // A peer may hand over a private journal without asking us to log in.
     must_be_public(&start.genesis)?;
     let result = start_following(home, link, &start, from, node).await;
@@ -94,7 +94,7 @@ async fn start_following(
         identities,
         me: None,
     };
-    first_sync(home, link, first, from, node, |_| true).await?;
+    first_sync(home, link, first, from, node.dialer(), |_| true).await?;
     Ok(name)
 }
 

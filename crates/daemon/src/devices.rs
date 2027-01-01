@@ -2,7 +2,7 @@
 //! they expire (SPEC §4.4: app certs last a year and renew).
 
 use journal_core::identity::{
-    CertRecord, DeviceCert, IdentityFacts, IdentityState, build_identity,
+    Action, CertRecord, DeviceCert, IdentityFacts, IdentityState, build_identity, check_device,
 };
 use journal_core::{Id, PublicKey, Seed, SignedEnvelope};
 use journal_store::IdentityStore;
@@ -38,6 +38,13 @@ pub struct DeviceItem {
     pub this_device: bool,
     /// For a browser paired here: the site its pair code named.
     pub site: Option<String>,
+}
+
+/// May this device do a mod's work here? A linked computer may not until
+/// you turn it on (SPEC §4.4). Your role is a separate question.
+pub fn may_moderate(state: &IdentityState, device: &PublicKey, journal: &Id, now: u64) -> bool {
+    check_device(state, device, journal, Action::Moderate, now)
+        .is_ok_and(|permission| permission.revoked_cut.is_none())
 }
 
 /// Every device in this identity's log, this one first.

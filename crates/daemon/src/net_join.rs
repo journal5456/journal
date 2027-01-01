@@ -26,7 +26,7 @@ use crate::journals::{folder_for, my_ids};
 use crate::known_peers;
 use crate::links::{Link, read_link};
 use crate::me::{self, MyIdentity};
-use crate::node::NodeError;
+use crate::node::{Dialer, NodeError};
 use crate::peer::Via;
 use crate::sign::{Draft, sign_draft};
 
@@ -74,7 +74,7 @@ pub async fn join_online(
         needs_history: true,
         snapshot: link.snapshot,
     };
-    let (start, from) = fetch_from_any(node, &peers, link.journal, &login).await?;
+    let (start, from) = fetch_from_any(node.dialer(), &peers, link.journal, &login).await?;
     let result = start_and_sync(home, &link, branch, login, start, from, node).await;
     if result.is_err() && folder.exists() {
         // Leave nothing half joined, so trying again starts clean.
@@ -143,7 +143,7 @@ fn sign_admit(
 const FETCH_TIME: Duration = Duration::from_secs(20);
 
 pub(crate) async fn fetch_from_any(
-    node: &Node,
+    dialer: &Dialer,
     peers: &[PeerAddr],
     journal: Id,
     login: &JoinLogin,
@@ -154,8 +154,8 @@ pub(crate) async fn fetch_from_any(
     let mut last = "every peer in the link is blocked".to_string();
     // What a peer said beats "no answer" from the others.
     let mut said: Option<String> = None;
-    for peer in peers.iter().filter(|p| !node.is_blocked(&p.id)) {
-        let fetched = tokio::time::timeout(FETCH_TIME, node.fetch_start(peer, journal, login));
+    for peer in peers.iter().filter(|p| !dialer.is_blocked(&p.id)) {
+        let fetched = tokio::time::timeout(FETCH_TIME, dialer.fetch_start(peer, journal, login));
         match fetched.await {
             Ok(Ok(start)) => return Ok((start, *peer)),
             Ok(Err(error)) if answered(&error) => said = said.or(Some(error.to_string())),
@@ -239,7 +239,7 @@ async fn start_and_sync(
         identities,
         me: login.me,
     };
-    let (entries, member) = first_sync(home, link, first, from, node, |store| {
+    let (entries, member) = first_sync(home, link, first, from, node.dialer(), |store| {
         store.state().accepted.contains_key(&admit)
     })
     .await?;
@@ -266,7 +266,7 @@ pub(crate) async fn first_sync(
     link: &Link,
     first: FirstSync,
     from: PeerAddr,
-    node: &Node,
+    dialer: &Dialer,
     check: impl FnOnce(&JournalStore) -> bool,
 ) -> Result<(usize, bool), DaemonError> {
     let mut peers = KnownPeers::new();
@@ -282,7 +282,7 @@ pub(crate) async fn first_sync(
         peers,
         activity: Activity::default(),
     }));
-    let ending = node.sync_once(&local, &from).await?;
+    let ending = dialer.sync_once(&local, &from).await?;
     let local = local
         .lock()
         .map_err(|_| DaemonError::Network("the sync crashed".into()))?;

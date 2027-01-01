@@ -10,13 +10,17 @@ use std::path::Path;
 use journal_core::identity::{Action, DeviceKind, IdentityFacts};
 use journal_core::{Id, PublicKey, Seed};
 use journal_daemon::delete_local::{delete_local, sharing_key};
-use journal_daemon::devices::{self, read_log};
+use journal_daemon::devices::{self, may_moderate, read_log};
 use journal_daemon::fork::{ForkPlan, fork};
 use journal_daemon::hex::digest_hex;
-use journal_daemon::linking::fetch::waiting;
+use journal_daemon::journals::folder_for;
+use journal_daemon::linking::copies::{note_copies, save_copy};
+use journal_daemon::linking::fetch::{take_copy, waiting};
 use journal_daemon::linking::files::{read_answer, read_request, request_id};
 use journal_daemon::linking::main_side::{JournalToLink, add_journals, computers, link, preview};
-use journal_daemon::linking::new_side::{make_request, start_over, take_answer};
+use journal_daemon::linking::new_side::{
+    has_request, is_linked, make_request, start_over, take_answer,
+};
 use journal_daemon::links::peers_link;
 use journal_daemon::sign::now_ms;
 use journal_daemon::turn_off::turn_off;
@@ -565,4 +569,90 @@ fn an_old_answer_does_not_undo_a_turn_off_we_know_of() {
         ))
     ));
     assert!(me::list(&s.new).unwrap().is_empty());
+}
+
+fn save_copies(s: &Setup, copies: &Path) {
+    for id in &s.ids {
+        let open = journals::open(&s.main, &digest_hex(id)).unwrap();
+        assert!(save_copy(&s.main, &open.store, copies).unwrap());
+    }
+}
+
+#[test]
+fn a_copy_with_the_answer_needs_no_peer() {
+    let s = setup();
+    let copies = s._dir.path().join("copies");
+    save_copies(&s, &copies);
+    take_answer(&s.new, &s.link(&s.items).unwrap()).unwrap();
+    note_copies(&s.new, &copies).unwrap();
+    for item in waiting(&s.new).unwrap() {
+        assert!(take_copy(&s.new, &item).unwrap());
+    }
+    assert!(waiting(&s.new).unwrap().is_empty());
+    for id in &s.ids {
+        let open = journals::open(&s.new, &digest_hex(id)).unwrap();
+        assert_eq!(open.me.id, journals::me_in(&s.main, id).unwrap().id);
+        assert!(open.store.state().current().is_member(&open.me.id));
+        // The link's peers, to sync with from now on.
+        let known = journal_daemon::known_peers::load(&s.new, id).unwrap();
+        assert_eq!(known.all()[0].id, [9; 32]);
+    }
+}
+
+#[test]
+fn a_bad_copy_leaves_the_journal_waiting() {
+    let s = setup();
+    let copies = s._dir.path().join("copies");
+    save_copies(&s, &copies);
+    // One journal's copy under the other's name.
+    let (one, two) = (digest_hex(&s.ids[0]), digest_hex(&s.ids[1]));
+    fs::remove_dir_all(copies.join(&one)).unwrap();
+    fs::rename(copies.join(two), copies.join(&one)).unwrap();
+    take_answer(&s.new, &s.link(&s.items).unwrap()).unwrap();
+    note_copies(&s.new, &copies).unwrap();
+    let all = waiting(&s.new).unwrap();
+    assert!(take_copy(&s.new, &all[0]).is_err());
+    assert!(!take_copy(&s.new, &all[1]).unwrap(), "it has no copy");
+    assert_eq!(waiting(&s.new).unwrap().len(), 2);
+    assert!(!folder_for(&s.new, &s.ids[0]).exists());
+}
+
+#[test]
+fn a_fork_is_not_copied() {
+    let s = setup();
+    let parent = journals::open(&s.main, &digest_hex(&s.ids[0])).unwrap();
+    let plan = ForkPlan {
+        name: "Fork".to_string(),
+        private: false,
+        co_admins: Vec::new(),
+        keep_mods: false,
+    };
+    let me = journals::me_in(&s.main, &s.ids[0]).unwrap();
+    let made = fork(&s.main, &parent.store, me, parent.identities, &plan).unwrap();
+    let copies = s._dir.path().join("copies");
+    assert!(!save_copy(&s.main, &made.store, &copies).unwrap());
+    assert!(!copies.exists());
+}
+
+#[test]
+fn a_home_is_linked_once_it_takes_an_answer() {
+    let s = setup();
+    assert!(has_request(&s.new) && !is_linked(&s.new));
+    take_answer(&s.new, &s.link(&s.items).unwrap()).unwrap();
+    assert!(is_linked(&s.new) && !has_request(&s.new));
+    assert!(!is_linked(&s.main), "it never asked to be linked");
+}
+
+#[test]
+fn only_the_main_computer_may_moderate_at_first() {
+    let s = setup();
+    take_answer(&s.new, &s.link(&s.items).unwrap()).unwrap();
+    for (home, may) in [(&s.main, true), (&s.new, false)] {
+        let branch = journals::branch_in(&s.main, &s.ids[0]).unwrap();
+        let mine = journal_daemon::me::list(home).unwrap();
+        let me = mine.iter().find(|m| m.branch == branch).unwrap();
+        let (_, state) = read_log(home, me).unwrap();
+        let key = me.device.public_key();
+        assert_eq!(may_moderate(&state, &key, &s.ids[0], now_ms()), may);
+    }
 }

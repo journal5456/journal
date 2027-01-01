@@ -65,16 +65,54 @@ pub fn node_id(node_key: &[u8; 32]) -> Peer {
 }
 
 pub struct Node {
-    endpoint: Endpoint,
+    dialer: Dialer,
     gossip: Gossip,
     router: Router,
-    /// Addresses we were told, so peers can be reached without lookup.
-    addresses: MemoryLookup,
     journals: Journals,
     /// Each journal's live sync, by journal ID.
     lives: Vec<(Id, Live)>,
+}
+
+/// The part of the node that calls peers. Cheap to clone, so a slow fetch
+/// can have its own and not hold up the node.
+#[derive(Clone)]
+pub struct Dialer {
+    endpoint: Endpoint,
+    /// Addresses we were told, so peers can be reached without lookup.
+    addresses: MemoryLookup,
     /// Nodes we ignore, shared by every journal.
     blocks: Blocks,
+}
+
+impl Dialer {
+    pub fn is_blocked(&self, peer: &Peer) -> bool {
+        self.blocks.is_blocked(peer, std::time::Instant::now())
+    }
+
+    /// Remember where a peer is, if we were told.
+    pub fn learn(&self, peer: &PeerAddr) -> Result<(), NodeError> {
+        if peer.addr.is_some() {
+            self.addresses.add_endpoint_info(endpoint_addr(peer)?);
+        }
+        Ok(())
+    }
+
+    /// Sync one journal with one peer, once.
+    pub async fn sync_once(&self, local: &Shared, peer: &PeerAddr) -> Result<Ending, NodeError> {
+        self.learn(peer)?;
+        Ok(sync_with(&self.endpoint, endpoint_addr(peer)?, local).await?)
+    }
+
+    /// Fetch the start of a journal we are joining (SPEC §6.6).
+    pub async fn fetch_start(
+        &self,
+        peer: &PeerAddr,
+        journal: Id,
+        login: &JoinLogin,
+    ) -> Result<Start, NodeError> {
+        self.learn(peer)?;
+        Ok(fetch_start(&self.endpoint, endpoint_addr(peer)?, journal, login).await?)
+    }
 }
 
 impl Node {
@@ -116,38 +154,46 @@ impl Node {
             .accept(iroh_gossip::ALPN, gossip.clone())
             .spawn();
         Ok(Node {
-            endpoint,
+            dialer: Dialer {
+                endpoint,
+                addresses,
+                blocks,
+            },
             gossip,
             router,
-            addresses,
             journals,
             lives: Vec::new(),
-            blocks,
         })
+    }
+
+    /// The part that calls peers. Clone it to fetch on your own.
+    pub fn dialer(&self) -> &Dialer {
+        &self.dialer
     }
 
     /// The node's one block list, shared by every journal.
     pub fn blocks(&self) -> &Blocks {
-        &self.blocks
+        &self.dialer.blocks
     }
 
     pub fn is_blocked(&self, peer: &Peer) -> bool {
-        self.blocks.is_blocked(peer, std::time::Instant::now())
+        self.dialer.is_blocked(peer)
     }
 
     /// Our node ID, which peers use to reach us.
     pub fn id(&self) -> Peer {
-        *self.endpoint.id().as_bytes()
+        *self.dialer.endpoint.id().as_bytes()
     }
 
     /// Addresses others on this machine or LAN can reach us at.
     pub fn addresses(&self) -> Vec<SocketAddr> {
-        self.endpoint.addr().ip_addrs().copied().collect()
+        self.dialer.endpoint.addr().ip_addrs().copied().collect()
     }
 
     /// The local ports we listen on.
     pub fn ports(&self) -> Vec<u16> {
         let mut ports: Vec<u16> = self
+            .dialer
             .endpoint
             .bound_sockets()
             .iter()
@@ -160,10 +206,7 @@ impl Node {
 
     /// Remember where a peer is, if we were told.
     pub fn learn(&self, peer: &PeerAddr) -> Result<(), NodeError> {
-        if peer.addr.is_some() {
-            self.addresses.add_endpoint_info(endpoint_addr(peer)?);
-        }
-        Ok(())
+        self.dialer.learn(peer)
     }
 
     /// Serve this journal and keep it up to date with these peers.
@@ -183,9 +226,9 @@ impl Node {
             .id();
         self.journals.add(local.clone())?;
         let ids: Vec<Peer> = peers.iter().map(|p| p.id).collect();
-        let blocks = self.blocks.clone();
+        let blocks = self.dialer.blocks.clone();
         let live = Live::start(
-            self.endpoint.clone(),
+            self.dialer.endpoint.clone(),
             &self.gossip,
             local,
             &ids,
@@ -239,26 +282,14 @@ impl Node {
 
     /// Sync one journal with one peer, once.
     pub async fn sync_once(&self, local: &Shared, peer: &PeerAddr) -> Result<Ending, NodeError> {
-        self.learn(peer)?;
-        Ok(sync_with(&self.endpoint, endpoint_addr(peer)?, local).await?)
-    }
-
-    /// Fetch the start of a journal we are joining (SPEC §6.6).
-    pub async fn fetch_start(
-        &self,
-        peer: &PeerAddr,
-        journal: Id,
-        login: &JoinLogin,
-    ) -> Result<Start, NodeError> {
-        self.learn(peer)?;
-        Ok(fetch_start(&self.endpoint, endpoint_addr(peer)?, journal, login).await?)
+        self.dialer.sync_once(local, peer).await
     }
 
     /// Stop serving and close connections politely.
     pub async fn close(self) {
         drop(self.lives);
         let _ = self.router.shutdown().await;
-        self.endpoint.close().await;
+        self.dialer.endpoint.close().await;
     }
 }
 

@@ -74,6 +74,18 @@ fn fresh_request(home: &Home) -> Result<Vec<u8>, DaemonError> {
     Ok(bytes)
 }
 
+/// This computer is you, but your seed is on another one (SPEC §4.4).
+pub fn is_linked(home: &Home) -> bool {
+    seed_state(home) == SeedState::None
+        && home.link_dir().is_dir()
+        && me::list(home).is_ok_and(|mine| !mine.is_empty())
+}
+
+/// We made a request, and no answer used it yet.
+pub fn has_request(home: &Home) -> bool {
+    home.link_dir().is_dir() && unused_request(home).is_ok_and(|found| found.is_some())
+}
+
 /// Be the same person as on the main computer, in the answer's journals.
 /// All of it is checked first: a bad answer changes nothing. Then
 /// `fetch::fetch_waiting` gets the journals.

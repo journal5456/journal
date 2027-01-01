@@ -117,7 +117,7 @@ async fn two_computers_never_on_together_are_one_person() {
     std::fs::create_dir(&half).unwrap();
     std::fs::write(half.join("junk"), "half").unwrap();
     let next = waiting(&windows).unwrap().remove(0);
-    fetch_waiting(&windows, &next, via(&site), on_windows.node())
+    fetch_waiting(&windows, &next, via(&site), on_windows.node().dialer())
         .await
         .unwrap();
     assert!(waiting(&windows).unwrap().is_empty());
@@ -159,7 +159,7 @@ async fn a_linked_computer_gets_a_private_journal_but_cannot_run_it() {
     let on_main = start(&main).await;
     let mut on_new = start(&new).await;
     let next = waiting(&new).unwrap().remove(0);
-    fetch_waiting(&new, &next, via(&on_main), on_new.node())
+    fetch_waiting(&new, &next, via(&on_main), on_new.node().dialer())
         .await
         .unwrap();
     on_new.add(&new, &id, "Club").await.unwrap();
@@ -192,7 +192,7 @@ async fn a_journal_nobody_answers_for_keeps_waiting() {
     let on_new = start(&new).await;
     let next = waiting(&new).unwrap().remove(0);
     // No address and nobody to look it up with: this fails at once.
-    let fetched = fetch_waiting(&new, &next, None, on_new.node()).await;
+    let fetched = fetch_waiting(&new, &next, None, on_new.node().dialer()).await;
     assert!(
         matches!(fetched, Err(DaemonError::Network(_))),
         "{fetched:?}"
