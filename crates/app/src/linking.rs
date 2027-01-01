@@ -7,11 +7,10 @@ use std::path::Path;
 use journal_core::display::{Sigil, proquint_name, sigil};
 use journal_core::{Id, Seed, Zeroizing};
 use journal_daemon::hex::id_to_hex;
-use journal_daemon::linking::copies::save_copy;
 use journal_daemon::linking::files::{MAX_REQUEST_BYTES, load_file, request_id};
 use journal_daemon::linking::main_side::{self, Computer, JournalToLink, RequestPreview};
 use journal_daemon::linking::places::{
-    ANSWER_ENDING, REQUEST_ENDING, copies_folder, find_file, save_in, typed_folder,
+    ANSWER_ENDING, REQUEST_ENDING, find_file, save_in, typed_folder,
 };
 use journal_daemon::sign::now_ms;
 use journal_daemon::{DaemonError, journals, json, links};
@@ -59,17 +58,6 @@ pub struct ComputerOut {
 pub struct AnswerPlan {
     pub journals: Vec<String>,
     pub folder: String,
-    /// Put a copy of each journal there too.
-    pub copies: bool,
-}
-
-#[derive(Serialize)]
-pub struct AnswerOut {
-    pub file: String,
-    /// Where the copies are, if you asked for any.
-    pub copies: Option<String>,
-    /// Journals a copy can't be made of: forks and new volumes.
-    pub not_copied: Vec<String>,
 }
 
 /// Open a request, to show its picture and name. Signs nothing.
@@ -146,7 +134,7 @@ pub async fn link_computer(
     name: String,
     plan: AnswerPlan,
     passphrase: String,
-) -> Reply<AnswerOut> {
+) -> Reply<String> {
     let passphrase = Zeroizing::new(passphrase);
     let request = parse_id(&request)?;
     let bytes = same_request(Path::new(&file), &request)?;
@@ -173,7 +161,7 @@ pub async fn add_linked_journals(
     request: String,
     plan: AnswerPlan,
     passphrase: String,
-) -> Reply<AnswerOut> {
+) -> Reply<String> {
     let passphrase = Zeroizing::new(passphrase);
     let request = parse_id(&request)?;
     let home = state.home.clone();
@@ -190,7 +178,7 @@ pub(crate) async fn save_answer(
     plan: &AnswerPlan,
     passphrase: &str,
     sign: impl FnOnce(&Seed, &[JournalToLink]) -> Result<Vec<u8>, DaemonError>,
-) -> Reply<AnswerOut> {
+) -> Reply<String> {
     state.wait_ready().await;
     // Anything that can go wrong with the folder should, before we sign.
     let folder = typed_folder(&plan.folder).map_err(text)?;
@@ -207,36 +195,7 @@ pub(crate) async fn save_answer(
         }
     }
     let file = save_in(&folder, request, ANSWER_ENDING, &bytes).map_err(text)?;
-    let mut out = AnswerOut {
-        file: file.display().to_string(),
-        copies: None,
-        not_copied: Vec::new(),
-    };
-    if plan.copies {
-        let copies = copies_folder(&file);
-        out.not_copied = copy_all(state, &picked, &copies)?;
-        out.copies = Some(copies.display().to_string());
-    }
-    Ok(out)
-}
-
-/// Save a copy of each journal. Returns the names of those that can't be.
-fn copy_all(
-    state: &AppState,
-    picked: &[(Id, String, Shared)],
-    copies: &Path,
-) -> Reply<Vec<String>> {
-    let mut left_out = Vec::new();
-    for (_, name, shared) in picked {
-        let local = shared.lock().map_err(|_| "the journal stopped working")?;
-        let copied = save_copy(&state.home, &local.store, copies).map_err(|error| {
-            format!("the answer is saved, but the copy of “{name}” is not: {error}")
-        })?;
-        if !copied {
-            left_out.push(name.clone());
-        }
-    }
-    Ok(left_out)
+    Ok(file.display().to_string())
 }
 
 /// Each journal with a link that says where to fetch it.

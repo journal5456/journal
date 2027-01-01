@@ -266,7 +266,7 @@ Built in this order:
 - **B. Link, in the app.**
   1. A home with no seed but linked identities ("linked"), and plain words where something needs the main computer.
   2. The first screen's *Link to my other computer*, and the main computer's side on Your page.
-  3. *Add journals*, and adding copies of journals to an answer.
+  3. *Add journals*.
 - **C. Renew linked computers, and turn mod power on and off.**
 - **D. "I lost this device"**, with both choices, and the notice on a device that was turned off.
 - **E. "Make this my main computer".**

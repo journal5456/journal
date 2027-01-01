@@ -145,8 +145,8 @@ export function onLinkedJournals(handle) {
   return tauri.event.listen("linked-journals", (event) => handle(event.payload));
 }
 
-// Linking, on the main computer. A plan is { journals, folder, copies };
-// saving resolves to { file, copies, not_copied }.
+// Linking, on the main computer. A plan is { journals, folder }; saving
+// resolves to the answer's path.
 export const previewLink = (path) => call("preview_link", { path });
 export const linkedComputers = () => call("linked_computers");
 export const journalsToLink = (request) => call("journals_to_link", { request });

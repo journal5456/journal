@@ -15,7 +15,7 @@ use std::path::Path;
 use journal_core::journal::{JournalFacts, read_journal_facts};
 use journal_core::limits::MAX_PROFILE_BODY_BYTES;
 use journal_core::{Id, SignedEnvelope};
-use journal_store::{BodyStore, IdentityStore, JournalFile, JournalStore, StoreError};
+use journal_store::{BodyStore, IdentityStore, JournalFile, StoreError};
 
 use crate::Home;
 use crate::error::DaemonError;
@@ -43,15 +43,11 @@ pub struct Export {
 /// Write the journal to `dir`. An old export there is replaced; any other
 /// folder that already exists is left alone.
 pub fn export(home: &Home, open: &OpenJournal, dir: &Path) -> Result<usize, DaemonError> {
-    export_store(home, &open.store, dir)
-}
-
-/// The same, for a journal sync has open.
-pub fn export_store(home: &Home, store: &JournalStore, dir: &Path) -> Result<usize, DaemonError> {
     clear_old_export(dir)?;
-    let state = store.state();
+    let state = open.store.state();
     let bad_bodies: BTreeSet<Id> = state.rejected.iter().map(|(id, _)| *id).collect();
-    let entries: Vec<&SignedEnvelope> = store
+    let entries: Vec<&SignedEnvelope> = open
+        .store
         .placed()
         .iter()
         .filter(|e| !bad_bodies.contains(&e.id))
@@ -64,14 +60,14 @@ pub fn export_store(home: &Home, store: &JournalStore, dir: &Path) -> Result<usi
         if let Some(bytes) = entry
             .envelope
             .body_hash
-            .and_then(|h| store.body(&h).ok().flatten())
+            .and_then(|h| open.store.body(&h).ok().flatten())
         {
             bodies.put(&bytes)?;
         }
     }
     let mine = IdentityStore::open(&home.identities_dir())?;
     let theirs = IdentityStore::open(&dir.join(IDENTITIES_DIR))?;
-    for identity in needed_identities(store.id(), &entries) {
+    for identity in needed_identities(open.store.id(), &entries) {
         for entry in mine.entries(&identity)? {
             theirs.add(&entry)?;
         }

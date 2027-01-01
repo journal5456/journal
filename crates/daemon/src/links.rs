@@ -169,7 +169,7 @@ fn snapshot_part(store: &JournalStore) -> String {
 }
 
 /// The journal this one was forked from, if any.
-pub(crate) fn parent_of(store: &JournalStore) -> Option<Id> {
+fn parent_of(store: &JournalStore) -> Option<Id> {
     let state = store.state();
     match state.accepted.get(&state.id).map(|genesis| &genesis.facts) {
         Some(JournalFacts::Genesis {

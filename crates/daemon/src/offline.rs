@@ -99,7 +99,7 @@ pub fn import(home: &Home, dir: &Path) -> Result<(Id, Took), DaemonError> {
     Ok((export.journal, took))
 }
 
-pub(crate) fn take_identities(home: &Home, export: &Export) -> Result<(), DaemonError> {
+fn take_identities(home: &Home, export: &Export) -> Result<(), DaemonError> {
     let store = IdentityStore::open(&home.identities_dir())?;
     for entry in &export.identity_entries {
         store.add(entry)?;
@@ -112,7 +112,7 @@ pub(crate) fn take_identities(home: &Home, export: &Export) -> Result<(), Daemon
 }
 
 /// A new journal folder from the export's genesis, then everything else.
-pub(crate) fn start_store(home: &Home, export: &Export) -> Result<JournalStore, DaemonError> {
+fn start_store(home: &Home, export: &Export) -> Result<JournalStore, DaemonError> {
     let genesis = genesis_of(export)?;
     let hash = genesis
         .envelope

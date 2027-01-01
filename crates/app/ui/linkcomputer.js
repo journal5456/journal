@@ -12,7 +12,7 @@ import { sigil } from "./sigil.js";
 import { state } from "./state.js";
 
 let page = null;
-// { step, path, shown, adding, name, journals, picked, folder, copies, answer, back }
+// { step, path, shown, adding, name, journals, picked, folder, answer, back }
 let flow = null;
 
 export function setUp(pageNode) {
@@ -54,7 +54,7 @@ async function startAdd(computer, back) {
 }
 
 function fresh(back) {
-  return { path: "", shown: null, adding: false, name: "", journals: [], picked: new Set(), folder: "", copies: false, answer: null, back };
+  return { path: "", shown: null, adding: false, name: "", journals: [], picked: new Set(), folder: "", answer: null, back };
 }
 
 // Journals the other computer likely has start unticked.
@@ -104,9 +104,6 @@ function pickStep() {
   parts.push(
     el("h2", "", "Save the answer"),
     textBox("folder", "Folder to save it in, like /media/usb"),
-    checkRow("Put a copy of each journal there too. Good if nobody else who has them is often online.", flow.copies, (on) => {
-      flow.copies = on;
-    }),
     ...sendParts(),
   );
   return parts;
@@ -163,18 +160,14 @@ function sendParts() {
 }
 
 function saveAnswer(passphrase) {
-  const plan = { journals: [...flow.picked], folder: flow.folder, copies: flow.copies };
+  const plan = { journals: [...flow.picked], folder: flow.folder };
   if (flow.adding) return api.addLinkedJournals(flow.shown.request, plan, passphrase);
   return api.linkComputer(flow.shown.file, flow.shown.request, flow.name, plan, passphrase);
 }
 
 function savedStep() {
   const { answer } = flow;
-  const parts = [el("h1", "", "The answer is ready"), savedLine(answer.file)];
-  if (answer.copies) parts.push(el("p", "", `The copies are next to it, in ${answer.copies}.`));
-  if (answer.not_copied.length > 0) {
-    parts.push(el("p", "", `Forks and new volumes can't be copied this way: ${answer.not_copied.join(", ")}. The other computer gets them from someone who has them.`));
-  }
+  const parts = [el("h1", "", "The answer is ready"), savedLine(answer)];
   const row = el("div", "form-buttons");
   row.append(button("send", "Done", leave));
   parts.push(

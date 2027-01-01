@@ -4,10 +4,8 @@
 //! ```text
 //! lusab-dorif.jrnl-request
 //! lusab-dorif.jrnl-answer
-//! lusab-dorif.jrnl-answer-journals/<journal>/   copies, if you asked
 //! ```
 
-use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -22,7 +20,7 @@ pub const REQUEST_ENDING: &str = "jrnl-request";
 pub const ANSWER_ENDING: &str = "jrnl-answer";
 
 /// Most files of one name in a folder. Far more than anyone makes.
-const MOST_COPIES: u32 = 100;
+const MOST_OF_ONE_NAME: u32 = 100;
 
 /// A path as people type it: `~` is your own folder, and quotes around it
 /// (as Windows copies them) are dropped.
@@ -60,7 +58,7 @@ pub fn save_in(
     bytes: &[u8],
 ) -> Result<PathBuf, DaemonError> {
     let name = proquint_name(request);
-    for n in 1..=MOST_COPIES {
+    for n in 1..=MOST_OF_ONE_NAME {
         let file = match n {
             1 => format!("{name}.{ending}"),
             _ => format!("{name}-{n}.{ending}"),
@@ -103,13 +101,6 @@ pub fn find_file(text: &str, ending: &str) -> Result<PathBuf, DaemonError> {
     }
 }
 
-/// The folder next to an answer that holds copies of its journals.
-pub fn copies_folder(answer: &Path) -> PathBuf {
-    let mut name: OsString = answer.as_os_str().to_owned();
-    name.push("-journals");
-    PathBuf::from(name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,7 +139,6 @@ mod tests {
         let (one, two) = (Id::hash_of(b"1"), Id::hash_of(b"2"));
         let first = save_in(dir.path(), &one, ANSWER_ENDING, b"1").unwrap();
         save_in(dir.path(), &one, REQUEST_ENDING, b"r").unwrap();
-        fs::create_dir(copies_folder(&first)).unwrap();
         assert_eq!(find_file(&typed, ANSWER_ENDING).unwrap(), first);
         save_in(dir.path(), &two, ANSWER_ENDING, b"2").unwrap();
         assert!(find_file(&typed, ANSWER_ENDING).is_err());

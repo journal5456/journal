@@ -7,12 +7,11 @@ use std::time::Duration;
 use journal_core::Id;
 use journal_core::display::{Sigil, proquint_name, sigil};
 use journal_daemon::hex::id_to_hex;
-use journal_daemon::linking::copies::note_copies;
-use journal_daemon::linking::fetch::{Waiting, fetch_waiting, take_copy, waiting};
+use journal_daemon::linking::fetch::{Waiting, fetch_waiting, waiting};
 use journal_daemon::linking::files::{MAX_ANSWER_BYTES, load_file, request_id};
 use journal_daemon::linking::new_side::{is_linked, make_request, start_over, take_answer};
 use journal_daemon::linking::places::{
-    ANSWER_ENDING, REQUEST_ENDING, copies_folder, find_file, save_in, typed_folder,
+    ANSWER_ENDING, REQUEST_ENDING, find_file, save_in, typed_folder,
 };
 use journal_daemon::seed_store::{self, SeedState};
 use journal_daemon::{DaemonError, Dialer, Home, journals, json};
@@ -118,7 +117,6 @@ async fn take_in(state: &AppState, path: &str) -> Reply<usize> {
     let file = find_file(path, ANSWER_ENDING).map_err(text)?;
     let bytes = load_file(&file, MAX_ANSWER_BYTES).map_err(text)?;
     let taken = take_answer(&state.home, &bytes).map_err(text)?;
-    note_copies(&state.home, &copies_folder(&file)).map_err(text)?;
     use_new_keys(state);
     reload_identities(state);
     for id in &taken.joined {
@@ -226,17 +224,11 @@ async fn fetch_all(state: &AppState, all: Vec<Waiting>, tell: &(dyn Fn(&str) + S
     }
 }
 
-/// From the copy that came with the answer, or else from a peer.
 async fn fetch_one(
     home: Home,
     item: Waiting,
     dialer: Option<Dialer>,
 ) -> (Waiting, Result<(), DaemonError>) {
-    match take_copy(&home, &item) {
-        Ok(true) => return (item, Ok(())),
-        Ok(false) => {}
-        Err(error) => eprintln!("the copy of {} did not work: {error}", item.name),
-    }
     let result = match dialer {
         Some(dialer) => fetch_waiting(&home, &item, None, &dialer).await,
         None => Err(DaemonError::Network("sync isn't running".to_string())),
@@ -332,24 +324,37 @@ mod tests {
     }
 
     impl Desk {
-        fn plan(&self, copies: bool) -> AnswerPlan {
+        fn plan(&self) -> AnswerPlan {
             AnswerPlan {
                 journals: vec![id_to_hex(&self.id)],
                 folder: self.stick.display().to_string(),
-                copies,
             }
         }
 
         /// The main computer answers the new one's request.
-        async fn answer(&self, copies: bool) -> String {
+        async fn answer(&self) -> String {
             let request = make_request(&self.new.home).unwrap();
             let id = request_id(&request);
             let sign = |seed: &Seed, items: &[main_side::JournalToLink]| {
                 main_side::link(&self.main.home, seed, &request, "laptop", items, now_ms())
             };
-            let plan = self.plan(copies);
+            let plan = self.plan();
             let out = save_answer(&self.main, &id, &plan, PASS, sign).await;
-            out.unwrap().file
+            out.unwrap()
+        }
+
+        /// Tell the new computer where the main one is, as the internet's
+        /// lookup would.
+        fn can_reach_main(&self) {
+            let server = self.main.server();
+            let main = server.as_ref().unwrap().node();
+            let addr = main.addresses().into_iter().find(|a| a.is_ipv4());
+            let peer = journal_daemon::PeerAddr {
+                id: main.id(),
+                addr,
+            };
+            let server = self.new.server();
+            server.as_ref().unwrap().node().learn(&peer).unwrap();
         }
 
         /// One round of fetching. Returns the names that arrived.
@@ -379,10 +384,11 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_new_computer_opens_its_journals_from_the_copies() {
-        let desk = desk("copies").await;
+    async fn a_new_computer_gets_its_journals_from_a_peer() {
+        let desk = desk("peer").await;
         assert!(needs_seed(&desk.main).is_ok());
-        desk.answer(true).await;
+        desk.answer().await;
+        desk.can_reach_main();
         // Typing the folder is enough.
         let count = take_in(&desk.new, &desk.stick.display().to_string()).await;
         assert_eq!(count.unwrap(), 1);
@@ -401,7 +407,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_journal_nobody_has_says_why_and_the_app_stays_usable() {
         let desk = desk("nobody").await;
-        desk.answer(false).await;
+        desk.answer().await;
         take_in(&desk.new, &desk.stick.display().to_string())
             .await
             .unwrap();
@@ -420,13 +426,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn linking_again_gives_open_journals_the_new_key() {
         let desk = desk("again").await;
-        let first = desk.answer(true).await;
+        desk.can_reach_main();
+        let first = desk.answer().await;
         take_in(&desk.new, &first).await.unwrap();
         desk.fetch().await;
         let old = desk.open_key();
 
         turn_off_on(&desk.main, &desk.id, &old);
-        let second = desk.answer(false).await;
+        let second = desk.answer().await;
         assert_ne!(Path::new(&first), Path::new(&second));
         assert_eq!(take_in(&desk.new, &second).await.unwrap(), 0);
         let new = desk.open_key();
@@ -447,7 +454,7 @@ mod tests {
         let desk = desk("bad").await;
         let id = Id::hash_of(b"request");
         let never = |_: &Seed, _: &[main_side::JournalToLink]| panic!("signed");
-        let mut plan = desk.plan(false);
+        let mut plan = desk.plan();
         assert!(
             save_answer(&desk.main, &id, &plan, "wrong", never)
                 .await
@@ -459,7 +466,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        plan = desk.plan(false);
+        plan = desk.plan();
         plan.journals.clear();
         assert!(
             save_answer(&desk.main, &id, &plan, PASS, never)

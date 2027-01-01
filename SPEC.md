@@ -248,10 +248,10 @@ How it goes:
 
 - **The request holds no secret**: the private keys never leave the new computer. Only open a request you just made yourself: a yes lets that computer post as you.
 - **The answer holds no key, but it is private:** it shows that all these identities are you. Delete it after use; both screens say so.
-- **The answer holds,** for each journal: its link with peers, your identity's log and seed branch, and the main computer's public key there. You may add a copy of each journal (an export, §13.7), for when no other peer has it. It names its request.
-- **Where the files go:** you type a folder. They are named after the request, `lusab-dorif.jrnl-request` and `lusab-dorif.jrnl-answer`, and never replace a file. Copies go next to the answer, in a folder named after it plus `-journals`.
-- **Forks and new volumes have no copy:** an export leaves out the older journal they build on. They come from a peer.
-- **The new computer checks it like anything from a stranger:** size first (at most 8 MB without the copies, and 1,000 entries per log), then that each log is valid and certifies a key from this very request. Else it takes in nothing.
+- **The answer holds,** for each journal: its link with peers, your identity's log and seed branch, and the main computer's public key there. It names its request.
+- **Where the files go:** you type a folder. They are named after the request, `lusab-dorif.jrnl-request` and `lusab-dorif.jrnl-answer`, and never replace a file.
+- **The journals themselves come from peers,** as in any first sync. If nobody who has one is online, it waits.
+- **The new computer checks it like anything from a stranger:** size first (at most 8 MB, and 1,000 entries per log), then that each log is valid and certifies a key from this very request. Else it takes in nothing.
 - **More journals later:** the main computer remembers the keys not used yet. *Add journals* saves a new answer, with no new request. When the keys run out, make a new request.
 - **Mod power:** off at first. On the main computer you can turn it on for a linked computer, one journal at a time, where you have a role. That signs a new cert with `moderate` for the same key. Turning it off signs a new cert without it, then revokes the ones with it; the cut keeps all it did so far.
 - **Renewing:** the main computer renews linked computers' certs along with its own, when you type your passphrase and 60 days or fewer are left. The new cert travels by normal sync. Browsers are not renewed this way.

@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use journal_core::Id;
@@ -18,7 +17,6 @@ use crate::follow::is_followed;
 use crate::home::Home;
 use crate::journals::folder_for;
 use crate::known_peers;
-use crate::linking::copies::start_from_copy;
 use crate::linking::files::{AnswerJournal, bad};
 use crate::links::{Link, read_link};
 use crate::me;
@@ -40,9 +38,6 @@ pub struct Waiting {
     pub(crate) branch: u32,
     link: String,
     pub name: String,
-    /// A copy that came with the answer, tried before any peer.
-    #[serde(default)]
-    pub(crate) copy: Option<PathBuf>,
 }
 
 impl Waiting {
@@ -93,7 +88,6 @@ pub(crate) fn take_journals(home: &Home, journals: &[AnswerJournal]) -> Result<T
             branch: journal.branch,
             link: journal.link.clone(),
             name: journal.name.clone(),
-            copy: None,
         };
         // A newer answer may name better peers.
         match all.iter_mut().find(|w| w.journal() == Some(id)) {
@@ -147,22 +141,6 @@ pub async fn fetch_waiting(
     off_the_list(home, &link.journal)
 }
 
-/// Start a waiting journal from the copy that came with its answer. False
-/// if none came. On failure a peer may still have it.
-pub fn take_copy(home: &Home, item: &Waiting) -> Result<bool, DaemonError> {
-    let Some(copy) = &item.copy else {
-        return Ok(false);
-    };
-    let link = read_link(&item.link)?;
-    if needs_start(home, item, &link.journal)? {
-        let started = start_from_copy(home, &link.journal, copy)
-            .and_then(|()| finish_folder(home, item, &link, None));
-        nothing_half_done(home, &link.journal, started)?;
-    }
-    off_the_list(home, &link.journal)?;
-    Ok(true)
-}
-
 /// Do we still have to start this journal? Clears away a half one, and
 /// becomes a member of one we only follow.
 fn needs_start(home: &Home, item: &Waiting, journal: &Id) -> Result<bool, DaemonError> {
@@ -195,10 +173,7 @@ fn off_the_list(home: &Home, journal: &Id) -> Result<(), DaemonError> {
     change_list(home, |all| all.retain(|w| w.journal() != Some(*journal)))
 }
 
-pub(crate) fn change_list(
-    home: &Home,
-    change: impl FnOnce(&mut Vec<Waiting>),
-) -> Result<(), DaemonError> {
+fn change_list(home: &Home, change: impl FnOnce(&mut Vec<Waiting>)) -> Result<(), DaemonError> {
     let _one = LIST.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all = waiting(home)?;
     change(&mut all);
@@ -231,7 +206,7 @@ async fn fetch(
     let peers = peers_to_try(link, via);
     let (start, from) = fetch_from_any(dialer, &peers, link.journal, &login).await?;
     let (store, identity_store, identities) = start_copy(home, link, &start)?;
-    finish_folder(home, item, link, Some(&from))?;
+    finish_folder(home, item, link, &from)?;
     let first = FirstSync {
         store,
         identity_store,
@@ -249,12 +224,10 @@ fn finish_folder(
     home: &Home,
     item: &Waiting,
     link: &Link,
-    from: Option<&PeerAddr>,
+    from: &PeerAddr,
 ) -> Result<(), DaemonError> {
     let mut peers = KnownPeers::new();
-    if let Some(from) = from {
-        peers.add(from.id, from.addr);
-    }
+    peers.add(from.id, from.addr);
     for id in &link.peers {
         peers.add(*id, None);
     }
@@ -294,13 +267,12 @@ mod tests {
             branch: 3,
             link: text.clone(),
             name: "Club".to_string(),
-            copy: None,
         };
         let from = PeerAddr {
             id: [1; 32],
             addr: None,
         };
-        finish_folder(&home, &item, &read_link(&text).unwrap(), Some(&from)).unwrap();
+        finish_folder(&home, &item, &read_link(&text).unwrap(), &from).unwrap();
         assert!(matches!(have(&home, &id), Have::Whole));
         let known = known_peers::load(&home, &id).unwrap();
         let ids: Vec<[u8; 32]> = known.all().iter().map(|p| p.id).collect();

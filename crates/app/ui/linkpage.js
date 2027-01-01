@@ -119,7 +119,7 @@ function answerParts() {
 
 // Both computers say this (SPEC §4.4).
 export function privateHint() {
-  return el("p", "quiet hint", "The answer holds no keys, but it shows that all these identities are you. Delete it once this is done, with any copies of journals next to it.");
+  return el("p", "quiet hint", "The answer holds no keys, but it shows that all these identities are you. Delete it once this is done.");
 }
 
 export function savedLine(path) {
@@ -153,7 +153,7 @@ export function waitingList(waiting) {
     row.append(el("span", "meta", journal.why ? `Not yet: ${journal.why}` : "Looking for it…"));
     return row;
   });
-  rows.push(el("p", "quiet hint", "They come from whoever has them and is online. This app tries again every minute while it is open."));
+  rows.push(el("p", "quiet hint", "They come from whoever has them and is online. The first sync can take a few minutes. This app keeps trying while it is open."));
   return rows;
 }
 
