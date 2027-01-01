@@ -31,6 +31,11 @@ pub enum DaemonError {
     NotYours(String),
     /// No live device of yours has that cert.
     NoSuchDevice,
+    /// Turning off a device must read each journal it may have written in.
+    CantReadJournal {
+        name: String,
+        why: String,
+    },
     /// Turning off the computer you use is "I lost this device" instead.
     CantTurnOffThisDevice,
     /// The browser's key has no live `web` cert here (SPEC §4.4).
@@ -131,6 +136,10 @@ impl fmt::Display for DaemonError {
             DaemonError::NoSuchDevice => {
                 f.write_str("that device isn't one of yours, or it's already off")
             }
+            DaemonError::CantReadJournal { name, why } => write!(
+                f,
+                "the device is still on, because '{name}' could not be read: {why}"
+            ),
             DaemonError::CantTurnOffThisDevice => {
                 f.write_str("you can't turn off the computer you're using")
             }

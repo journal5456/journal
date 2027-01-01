@@ -67,13 +67,14 @@ pub async fn pair_browser(
 }
 
 /// Turn off one of your devices here: it can't sign anything new, and
-/// what it wrote so far stays (SPEC §4.5).
+/// what it wrote so far stays (SPEC §4.5). False if sync isn't running,
+/// so nobody else can hear about it yet.
 #[tauri::command]
 pub async fn turn_off_device(
     state: State<'_, AppState>,
     cert: String,
     passphrase: String,
-) -> Reply<()> {
+) -> Reply<bool> {
     state.wait_ready().await;
     let passphrase = Zeroizing::new(passphrase);
     let cert = crate::commands::parse_id(&cert)?;
@@ -81,31 +82,39 @@ pub async fn turn_off_device(
     let mine = journals::me_in(&state.home, &id).map_err(|e| e.to_string())?;
     let device = turn_off::device_of(&state.home, &mine, &cert).map_err(|e| e.to_string())?;
     let seed = open_seed(&state, &passphrase)?;
-    let served = open_journals(&state);
-    let cut = turn_off::cut_everywhere(&state.home, &mine, &device, &served)
-        .map_err(|e| e.to_string())?;
+    let open = open_journals(&state);
+    let cut =
+        turn_off::cut_everywhere(&state.home, &mine, &device, &open).map_err(|e| e.to_string())?;
     turn_off::turn_off(&state.home, &seed, &mine, &device.key, cut).map_err(|e| e.to_string())?;
     renew_soon(&state, &seed);
     reload_identities(&state);
-    if let Some(server) = state.server().as_ref() {
-        for (journal, _) in served.iter().filter(|(id, _)| device.covers(id)) {
-            server.node().sync_soon(journal);
-        }
-    }
-    Ok(())
-}
-
-/// The journals open here. Ones put away are not.
-fn open_journals(state: &AppState) -> Vec<(Id, Shared)> {
     let server = state.server();
     let Some(server) = server.as_ref() else {
-        return Vec::new();
+        return Ok(false);
     };
-    server
-        .served()
-        .iter()
-        .map(|served| (served.id, served.local.clone()))
-        .collect()
+    for (journal, _) in open.iter().filter(|(id, _)| device.covers(id)) {
+        server.node().sync_soon(journal);
+    }
+    Ok(true)
+}
+
+/// The journals open here, sync running or not. Ones put away are not.
+fn open_journals(state: &AppState) -> Vec<(Id, Shared)> {
+    let mut found: Vec<(Id, Shared)> = state
+        .server()
+        .as_ref()
+        .map(|server| {
+            let served = server.served().iter();
+            served.map(|s| (s.id, s.local.clone())).collect()
+        })
+        .unwrap_or_default();
+    // With no sync, the one on screen is open on its own.
+    if let Some(opened) = state.slot().as_ref()
+        && !found.iter().any(|(id, _)| *id == opened.id)
+    {
+        found.push((opened.id, opened.local.clone()));
+    }
+    found
 }
 
 #[tauri::command]
@@ -165,4 +174,39 @@ fn open_id(state: &AppState) -> Reply<Id> {
         .as_ref()
         .map(|opened| opened.id)
         .ok_or_else(|| "no journal is open".to_string())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use journal_daemon::Home;
+    use journal_daemon::settings::Settings;
+    use journal_sync::peers::KnownPeers;
+
+    use super::*;
+    use crate::state::Opened;
+
+    #[test]
+    fn with_no_sync_the_journal_on_screen_still_counts_as_open() {
+        let name = format!("journal-app-test-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let home = Home::at(dir.clone());
+        home.make_folders().unwrap();
+        let seed = Seed::from_bytes([7; 32]);
+        let open = journals::create(&home, &seed, "Club", false).unwrap();
+        let id = open.store.id();
+        let state = AppState::new(home.clone());
+        assert!(open_journals(&state).is_empty());
+        *state.slot() = Some(Opened {
+            id,
+            folder: journals::folder_for(&home, &id),
+            local: journals::share(&home, open, KnownPeers::new()).unwrap(),
+            settings: Settings::default(),
+            people: None,
+        });
+        let found: Vec<Id> = open_journals(&state).iter().map(|(id, _)| *id).collect();
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(found, [id]);
+    }
 }

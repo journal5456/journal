@@ -240,5 +240,24 @@ fn a_journal_that_will_not_open_stops_it() {
     drop(open);
     let folder = journals::folder_for(&setup.home, &journal);
     std::fs::write(folder.join("journal.jrnl"), "broken").unwrap();
-    assert!(cut_everywhere(&setup.home, &me, &device, &[]).is_err());
+    let error = cut_everywhere(&setup.home, &me, &device, &[]).unwrap_err();
+    assert!(error.to_string().contains("'Test'"), "{error}");
+}
+
+#[test]
+fn a_join_that_stopped_halfway_does_not_stop_it() {
+    let setup = paired();
+    let mut open = reopen(&setup);
+    let post = browser_posts(&setup, &mut open, "one").unwrap();
+    let mut device = device_of(&setup.home, &open.me, &browser_cert(&setup, &open)).unwrap();
+    device.journals = None;
+    let me = journals::me_in(&setup.home, &open.store.id()).unwrap();
+    drop(open);
+    // Its folder is there, but not yet who you are in it.
+    let half = journals::folder_for(&setup.home, &Id::hash_of(b"half joined"));
+    std::fs::create_dir(half).unwrap();
+    assert_eq!(
+        cut_everywhere(&setup.home, &me, &device, &[]).unwrap(),
+        [post]
+    );
 }
