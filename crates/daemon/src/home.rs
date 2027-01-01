@@ -5,6 +5,7 @@
 //!   me/           your device keys and identities
 //!   identities/   everyone's identity logs (SPEC §13.7)
 //!   journals/     one folder per journal
+//!   link/         linking to your main computer, if you did (SPEC §4.4)
 //! ```
 
 use std::ffi::OsString;
@@ -52,6 +53,11 @@ impl Home {
         self.dir.join("journals")
     }
 
+    /// Made only when this computer asks to be linked.
+    pub fn link_dir(&self) -> PathBuf {
+        self.dir.join("link")
+    }
+
     /// Make the folders, readable only by you.
     pub fn make_folders(&self) -> Result<(), DaemonError> {
         for dir in [
@@ -68,7 +74,7 @@ impl Home {
 
 /// A folder only you can read (on Unix). On Windows your user folder
 /// is already yours alone.
-fn make_private_dir(dir: &Path) -> Result<(), DaemonError> {
+pub(crate) fn make_private_dir(dir: &Path) -> Result<(), DaemonError> {
     fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {

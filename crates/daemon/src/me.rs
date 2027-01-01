@@ -103,6 +103,28 @@ pub fn adopt(home: &Home, branch: u32, id: Id) -> Result<MyIdentity, DaemonError
     Ok(MyIdentity { branch, id, device })
 }
 
+/// Take on an identity your main computer certified this key for (SPEC
+/// §4.4). Doing it again after a crash halfway is fine.
+pub(crate) fn take_key(
+    home: &Home,
+    branch: u32,
+    id: &Id,
+    device: &Zeroizing<[u8; 32]>,
+) -> Result<(), DaemonError> {
+    let folder = branch_dir(home, branch);
+    if folder.join("identity").exists() {
+        return Err(DaemonError::BadMeFile(branch));
+    }
+    fs::create_dir_all(&folder)?;
+    let device_file = folder.join("device");
+    if device_file.exists() {
+        fs::remove_file(&device_file)?;
+    }
+    write_private(device_file, &Zeroizing::new(to_hex(&**device)))?;
+    // Last: `list` skips a branch without it.
+    write_private(folder.join("identity"), &id_to_hex(id))
+}
+
 /// Does this home have any identity yet, even one half made?
 pub fn has_any(home: &Home) -> Result<bool, DaemonError> {
     Ok(!branches(home)?.is_empty())

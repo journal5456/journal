@@ -22,6 +22,7 @@ pub mod json;
 pub mod knobs;
 pub mod known_peers;
 pub mod leave;
+pub mod linking;
 pub mod links;
 pub mod markdown;
 pub mod me;

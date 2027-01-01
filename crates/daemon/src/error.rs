@@ -79,6 +79,17 @@ pub enum DaemonError {
     BadLink(String),
     /// A pair code that can't be read, and why.
     BadPairCode(&'static str),
+    /// A link file that can't be used, and why (SPEC §4.4).
+    BadLinkFile(&'static str),
+    /// The list of computers you linked is damaged.
+    BadComputersFile,
+    /// A computer with its own seed can't be linked to another.
+    HasSeed,
+    /// The request has no keys left for more identities.
+    OutOfLinkKeys,
+    NoSuchComputer,
+    /// You turned that computer off in one of these journals.
+    ComputerIsOff,
     /// A peer typed wrong.
     BadPeer(String),
     TooManyBlocked,
@@ -193,6 +204,20 @@ impl fmt::Display for DaemonError {
             }
             DaemonError::BadLink(link) => write!(f, "this is not a journal link: {link}"),
             DaemonError::BadPairCode(why) => write!(f, "this pair code won't work: {why}"),
+            DaemonError::BadLinkFile(why) => write!(f, "this link file won't work: {why}"),
+            DaemonError::BadComputersFile => {
+                f.write_str("the list of your linked computers is damaged")
+            }
+            DaemonError::HasSeed => f.write_str(
+                "this app has its own 24 words already; linking needs a new data folder",
+            ),
+            DaemonError::OutOfLinkKeys => f.write_str(
+                "that computer's keys are used up; make a new link request on it",
+            ),
+            DaemonError::NoSuchComputer => f.write_str("you haven't linked that computer"),
+            DaemonError::ComputerIsOff => f.write_str(
+                "you turned that computer off; to use it again, make a new link request on it",
+            ),
             DaemonError::BadPeer(text) => write!(
                 f,
                 "not a peer: {text} (use NODE_ID, NODE_ID@IP:PORT, or IP:PORT with join)"
