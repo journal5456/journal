@@ -46,6 +46,9 @@ use crate::state::{AppState, find_home};
 /// The page hears this, with the journal's ID, when it changed.
 const CHANGED: &str = "journal-changed";
 
+/// How long closing the app waits for the server.
+const CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 fn main() {
     let Some(home) = find_home() else {
         eprintln!("could not find your home folder; set JOURNAL_HOME");
@@ -243,12 +246,17 @@ fn network() -> Network {
 /// Save who we met and close connections politely.
 fn stop_sync(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
-    if let Some(server) = state.take_server() {
-        let home = state.home.clone();
-        if let Err(error) = tauri::async_runtime::block_on(server.close(&home)) {
+    let closing = async {
+        // Something may have the server for a moment. Don't wait long.
+        let taken = tokio::time::timeout(CLOSE_WAIT, state.take_server()).await;
+        let Ok(Some(server)) = taken else {
+            return;
+        };
+        if let Err(error) = server.close(&state.home).await {
             eprintln!("could not save peers: {error}");
         }
-    }
+    };
+    tauri::async_runtime::block_on(closing);
 }
 
 /// Pass each "journal changed" alert on to the page.

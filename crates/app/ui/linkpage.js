@@ -4,14 +4,16 @@
 
 import * as api from "./api.js";
 import { button, el } from "./dom.js";
-import { act, hooks } from "./hooks.js";
+import { hooks } from "./hooks.js";
 import { sigil } from "./sigil.js";
 import { state } from "./state.js";
+import { oneStep } from "./steps.js";
 
 let page = null;
 // { linked, request, folder, saved, answer, waiting, opened, back }.
 // `request` is null until asked for; the typed paths survive a redraw.
 let flow = null;
+const step = oneStep();
 
 export function setUp(pageNode) {
   page = pageNode;
@@ -68,7 +70,7 @@ function addParts() {
     };
     parts.push(
       el("p", "quiet hint", "Did you turn this computer off from your main one? Then it needs a new link request."),
-      buttonRow([["Link this computer again", () => act(again()), "link"]]),
+      buttonRow([["Link this computer again", () => step.run(again), "link"]]),
     );
   }
   parts.push(buttonRow([["Back", leave, "link"]]));
@@ -94,7 +96,7 @@ function requestParts() {
     draw();
   };
   const hint = el("p", "quiet hint", "Lost the answer, or your main computer says this request is turned off? ");
-  hint.append(button("link", "Start over", () => act(over())));
+  hint.append(button("link", "Start over", () => step.run(over)));
   parts.push(hint);
   return parts;
 }
@@ -138,10 +140,10 @@ function pathRow(key, placeholder, label, run) {
     flow[key] = box.value;
   });
   box.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") act(run());
+    if (event.key === "Enter") step.run(run);
   });
   const row = el("div", "form-buttons");
-  row.append(box, button("send", label, () => act(run())));
+  row.append(box, button("send", label, () => step.run(run)));
   return row;
 }
 
@@ -158,9 +160,11 @@ export function waitingList(waiting) {
 }
 
 function leave() {
-  const { back } = flow;
-  close();
-  back();
+  step.leave(() => {
+    const { back } = flow;
+    close();
+    back();
+  });
 }
 
 function close() {

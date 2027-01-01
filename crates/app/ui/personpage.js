@@ -30,7 +30,7 @@ export async function loadPerson(id) {
   const list = await api.postsBy(id, 0);
   const yours = Boolean(state.you) && state.you.id === id;
   const devices = yours ? await api.devices() : [];
-  const computers = yours && !state.linked ? await api.linkedComputers() : [];
+  const computers = yours && !state.linked ? await loadComputers() : [];
   const mutes = yours ? await api.mutes() : null;
   const same = shown && shown.info.id === id;
   const advancedOpen = yours && same && shown.advancedOpen;
@@ -55,6 +55,15 @@ export async function loadPerson(id) {
     // Your name and bio as you type them, on your own page.
     mine: same ? shown.mine : null,
   };
+}
+
+// A damaged list must not keep you from the rest of your page.
+async function loadComputers() {
+  try {
+    return await api.linkedComputers();
+  } catch (error) {
+    return { problem: String(error) };
+  }
 }
 
 export function drawPerson() {

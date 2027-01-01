@@ -15,6 +15,7 @@ changes. Keep each line short. New lines go under an
 - Web: following a journal works when the data folder is a link, as it is
   with the systemd setup in HOSTING.md. If a later try fails for good,
   the log says why.
+- App: before you turn off a device, it says what won't be kept.
 - App: turning off a device keeps what it wrote in journals you put away.
   It also works while sync is down, and tells you others don't know yet.
 

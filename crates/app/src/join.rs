@@ -66,6 +66,7 @@ pub async fn join_journal(
                 .and_then(|from| state.server().as_ref().and_then(|s| s.journal(&from)));
             let server = state
                 .take_server()
+                .await
                 .ok_or("sync isn't running, so you can't join over the network")?;
             let joined =
                 join_online(&state.home, &seed, &link, via, server.node(), parent_open).await;
@@ -88,7 +89,7 @@ pub async fn join_journal(
 
 /// Start serving the new journal, so it syncs from now on.
 pub(crate) async fn serve(state: &AppState, id: &Id) -> Reply<()> {
-    let Some(mut server) = state.take_server_when_free().await else {
+    let Some(mut server) = state.take_server().await else {
         return Ok(());
     };
     if server.journal(id).is_some() {

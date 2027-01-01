@@ -65,7 +65,7 @@ pub async fn create_journal(
     let id = open.store.id();
     // Close our copy, so the node can open and serve it.
     drop(open);
-    if let Some(mut server) = state.take_server() {
+    if let Some(mut server) = state.take_server().await {
         let added = server.add(&state.home, &id, plan.name.trim()).await;
         state.set_server(Some(server));
         added.map_err(|e| e.to_string())?;

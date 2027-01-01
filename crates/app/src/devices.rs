@@ -7,6 +7,7 @@ use journal_daemon::devices::{self, DeviceItem};
 use journal_daemon::journals;
 use journal_daemon::pairing::{self, PairPreview};
 use journal_daemon::seed_store;
+use journal_daemon::server::Server;
 use journal_daemon::sign::now_ms;
 use journal_daemon::turn_off;
 use journal_sync::net::Shared;
@@ -101,15 +102,20 @@ pub async fn turn_off_device(
 
 /// The journals open here, sync running or not. Ones put away are not.
 pub(crate) fn open_journals(state: &AppState) -> Vec<(Id, Shared)> {
-    let mut found: Vec<(Id, Shared)> = state
-        .server()
-        .as_ref()
-        .map(|server| {
-            let served = server.served().iter();
-            served.map(|s| (s.id, s.local.clone())).collect()
-        })
-        .unwrap_or_default();
-    // With no sync, the one on screen is open on its own.
+    let served = served_by(state.server().as_ref());
+    with_opened(state, served)
+}
+
+pub(crate) fn served_by(server: Option<&Server>) -> Vec<(Id, Shared)> {
+    let Some(server) = server else {
+        return Vec::new();
+    };
+    let all = server.served().iter();
+    all.map(|s| (s.id, s.local.clone())).collect()
+}
+
+/// With no sync, the journal on screen is open on its own.
+pub(crate) fn with_opened(state: &AppState, mut found: Vec<(Id, Shared)>) -> Vec<(Id, Shared)> {
     if let Some(opened) = state.slot().as_ref()
         && !found.iter().any(|(id, _)| *id == opened.id)
     {
@@ -139,14 +145,13 @@ pub fn renew_soon(state: &AppState, seed: &Seed) {
 }
 
 /// Identity logs changed here: every journal must see the new entries, and
-/// sync must offer them to peers.
+/// sync must offer them to peers. Don't hold the slot when calling this.
 pub fn reload_identities(state: &AppState) {
-    let served: Vec<Shared> = state
-        .server()
-        .as_ref()
-        .map(|server| server.served().iter().map(|s| s.local.clone()).collect())
-        .unwrap_or_default();
-    for shared in served {
+    reload(&open_journals(state));
+}
+
+pub(crate) fn reload(open: &[(Id, Shared)]) {
+    for (_, shared) in open {
         let Ok(mut local) = shared.lock() else {
             continue;
         };
@@ -202,6 +207,16 @@ mod tests {
             people: None,
         });
         let found: Vec<Id> = open_journals(&state).iter().map(|(id, _)| *id).collect();
+        // It hears of a change to your identity too.
+        let mine = journals::me_in(&home, &id).unwrap();
+        journal_daemon::me::set_profile(&home, &seed, &mine, Some("Sam"), None).unwrap();
+        reload_identities(&state);
+        let named = {
+            let slot = state.slot();
+            let local = slot.as_ref().unwrap().local().unwrap();
+            local.identities[&mine.id].profile.is_some()
+        };
+        assert!(named);
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
         assert_eq!(found, [id]);

@@ -9,11 +9,13 @@ import { privateHint, savedLine } from "./linkpage.js";
 import { secretBox, showToggle } from "./secret.js";
 import { forgotLink } from "./setuppage.js";
 import { sigil } from "./sigil.js";
+import { oneStep } from "./steps.js";
 import { state } from "./state.js";
 
 let page = null;
 // { step, path, shown, adding, name, journals, picked, folder, answer, back }
 let flow = null;
+const step = oneStep();
 
 export function setUp(pageNode) {
   page = pageNode;
@@ -24,6 +26,10 @@ export function linkedBox(computers, back) {
   const box = el("div", "petname-form");
   box.append(el("h2", "", "Linked computers"));
   box.append(el("p", "quiet hint", "Other computers of yours, as the same person. This one is your main computer: it holds your 24 words."));
+  if (computers.problem) {
+    box.append(el("p", "warning-text", computers.problem));
+    return box;
+  }
   for (const computer of computers) {
     const row = el("div", "device");
     row.append(
@@ -82,10 +88,10 @@ function openStep() {
   };
   const box = textBox("path", "The folder it is in, or the file");
   box.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") act(open());
+    if (event.key === "Enter") step.run(open);
   });
   const row = el("div", "form-buttons");
-  row.append(button("send", "Open request", () => act(open())), button("link", "Cancel", leave));
+  row.append(button("send", "Open request", () => step.run(open)), button("link", "Cancel", leave));
   return [
     el("h1", "", "Link another computer"),
     el("p", "", "On the other computer, open the app and pick “Link to my other computer”. Save its link request on a USB stick or a disk both can see. Then open it here."),
@@ -133,24 +139,17 @@ function journalRow(journal) {
 
 function sendParts() {
   const secret = secretBox("Your passphrase");
-  let busy = false;
   const send = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      flow.answer = await saveAnswer(secret.value);
-      flow.step = "saved";
-      draw();
-    } finally {
-      busy = false;
-    }
+    flow.answer = await saveAnswer(secret.value);
+    flow.step = "saved";
+    draw();
   };
   secret.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") act(send());
+    if (event.key === "Enter") step.run(send);
   });
   const row = el("div", "form-buttons");
   row.append(
-    button("send", flow.adding ? "Save answer" : "Yes, link it", () => act(send())),
+    button("send", flow.adding ? "Save answer" : "Yes, link it", () => step.run(send)),
     button("link", "Cancel", leave),
   );
   return [secret, showToggle([secret]), row, forgotLink(() => {
@@ -213,8 +212,10 @@ function folderOf(file) {
 }
 
 function leave() {
-  const { back } = flow;
-  flow = null;
-  state.setupOpen = false;
-  back();
+  step.leave(() => {
+    const { back } = flow;
+    flow = null;
+    state.setupOpen = false;
+    back();
+  });
 }

@@ -9,8 +9,8 @@ use journal_daemon::seed_store::{self, SeedState};
 use journal_daemon::{journals, me};
 use tauri::State;
 
-use crate::devices::renew_soon;
-use crate::linked::{needs_seed, not_linked};
+use crate::devices::{reload_identities, renew_soon};
+use crate::linked::{main_only, needs_seed};
 use crate::state::AppState;
 
 type Reply<T> = Result<T, String>;
@@ -44,7 +44,7 @@ pub async fn save_seed(state: State<'_, AppState>, words: String, passphrase: St
     if seed_store::seed_state(&state.home) != SeedState::None {
         return Err("this home already has a seed".to_string());
     }
-    not_linked(&state)?;
+    main_only(&state)?;
     let seed = Seed::from_words(&Zeroizing::new(tidy_words(&words)))
         .map_err(|_| "those aren't 24 seed words; check each one".to_string())?;
     state.home.make_folders().map_err(|e| e.to_string())?;
@@ -77,7 +77,7 @@ pub async fn reset_passphrase(
     passphrase: String,
 ) -> Reply<()> {
     let (words, passphrase) = (Zeroizing::new(words), Zeroizing::new(passphrase));
-    not_linked(&state)?;
+    main_only(&state)?;
     if seed_store::seed_state(&state.home) != SeedState::Sealed {
         return Err("there is no locked seed here to reset".to_string());
     }
@@ -97,20 +97,17 @@ pub async fn set_my_name(
 ) -> Reply<()> {
     let passphrase = Zeroizing::new(passphrase);
     needs_seed(&state)?;
-    let slot = state.slot();
-    let opened = slot.as_ref().ok_or("no journal is open")?;
-    let mine = journals::me_in(&state.home, &opened.id).map_err(|e| e.to_string())?;
-    {
-        let seed = seed_store::unseal(&state.home, &passphrase).map_err(|e| e.to_string())?;
-        let bio = Some(bio.trim()).filter(|b| !b.is_empty());
-        me::set_profile(&state.home, &seed, &mine, Some(&name), bio).map_err(|e| e.to_string())?;
-        state.forget_profiles();
-        renew_soon(&state, &seed);
-    }
+    // Don't keep the slot: reloading below needs it.
+    let id = state.slot().as_ref().map(|o| o.id);
+    let id = id.ok_or("no journal is open")?;
+    let mine = journals::me_in(&state.home, &id).map_err(|e| e.to_string())?;
+    let seed = seed_store::unseal(&state.home, &passphrase).map_err(|e| e.to_string())?;
+    let bio = Some(bio.trim()).filter(|b| !b.is_empty());
+    me::set_profile(&state.home, &seed, &mine, Some(&name), bio).map_err(|e| e.to_string())?;
+    state.forget_profiles();
+    renew_soon(&state, &seed);
     // Sync tells peers each log's newest entry; it must see the new one.
-    let mut local = opened.local()?;
-    local.identities = local.identity_store.load_all().map_err(|e| e.to_string())?;
-    local.store.profile_changed();
+    reload_identities(&state);
     Ok(())
 }
 

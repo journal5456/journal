@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 
 use journal_core::display::{Sigil, proquint_name, sigil};
 use journal_core::identity::{DeviceCert, DeviceKind, IdentityFacts, JournalScope, LogStatus};
@@ -364,8 +364,11 @@ fn read_key(hex: &str) -> Option<PublicKey> {
 fn save(home: &Home, all: &[Computer]) -> Result<(), DaemonError> {
     let text = serde_json::to_string(all).map_err(|_| DaemonError::BadSettings)?;
     let temp = home.dir().join(TEMP_FILE);
-    fs::write(&temp, text)?;
-    fs::File::open(&temp)?.sync_all()?;
+    // Windows only syncs a file through the handle that wrote it.
+    let mut file = fs::File::create(&temp)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
     fs::rename(&temp, home.dir().join(FILE))?;
     Ok(())
 }

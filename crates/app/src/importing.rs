@@ -17,7 +17,7 @@ use tauri::State;
 
 use crate::commands::JournalEntry;
 use crate::join::{name_of, serve};
-use crate::linked::not_linked;
+use crate::linked::main_only;
 use crate::seed::tidy_words;
 use crate::state::AppState;
 
@@ -50,6 +50,7 @@ pub async fn import_fetch(state: State<'_, AppState>, link: String) -> Reply<Str
     let link = read_link(link.trim()).map_err(|e| e.to_string())?;
     let server = state
         .take_server()
+        .await
         .ok_or("sync isn't running, so the journal can't be fetched")?;
     let fetched = follow_online(&state.home, &link, None, server.node()).await;
     state.set_server(Some(server));
@@ -114,7 +115,7 @@ pub async fn import_finish(
 
 /// Importing needs an app with no seed yet (SPEC §4.4).
 fn first_run_only(state: &AppState) -> Reply<()> {
-    not_linked(state)?;
+    main_only(state)?;
     match seed_store::seed_state(&state.home) {
         SeedState::None => Ok(()),
         _ => Err("this app has a seed already; importing needs a new data folder".to_string()),

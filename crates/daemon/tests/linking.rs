@@ -579,6 +579,14 @@ fn a_home_is_linked_once_it_takes_an_answer() {
 }
 
 #[test]
+fn an_import_that_stopped_halfway_is_not_a_linked_home() {
+    let s = setup();
+    // It looked at the link page, then imported, and never got its seed.
+    me::new_identity(&s.new, &seed()).unwrap();
+    assert!(has_request(&s.new) && !is_linked(&s.new));
+}
+
+#[test]
 fn only_the_main_computer_may_moderate_at_first() {
     let s = setup();
     take_answer(&s.new, &s.link(&s.items).unwrap()).unwrap();

@@ -7,20 +7,22 @@ use std::time::Duration;
 use journal_core::Id;
 use journal_core::display::{Sigil, proquint_name, sigil};
 use journal_daemon::hex::id_to_hex;
-use journal_daemon::linking::fetch::{Waiting, fetch_waiting, waiting};
+use journal_daemon::linking::fetch::{Waiting, arrived, fetch_waiting, waiting};
 use journal_daemon::linking::files::{MAX_ANSWER_BYTES, load_file, request_id};
 use journal_daemon::linking::new_side::{is_linked, make_request, start_over, take_answer};
 use journal_daemon::linking::places::{
     ANSWER_ENDING, REQUEST_ENDING, find_file, save_in, typed_folder,
 };
 use journal_daemon::seed_store::{self, SeedState};
+use journal_daemon::server::Server;
 use journal_daemon::{DaemonError, Dialer, Home, journals, json};
+use journal_sync::net::Shared;
 use journal_sync::session::Me;
 use serde::Serialize;
 use tauri::{Emitter, Manager, State};
 use tokio::task::JoinSet;
 
-use crate::devices::{open_journals, reload_identities};
+use crate::devices::{reload, reload_identities, served_by, with_opened};
 use crate::join::serve;
 use crate::state::AppState;
 
@@ -59,19 +61,15 @@ pub fn needs_seed(state: &AppState) -> Reply<()> {
     if seed_store::seed_state(&state.home) == SeedState::Sealed {
         return Ok(());
     }
-    if is_linked(&state.home) {
-        return Err("please do this on your main computer; it holds your 24 words".to_string());
-    }
+    main_only(state)?;
     Err("lock your seed with a passphrase first".to_string())
 }
 
-/// A linked computer can't get a seed of its own: its new identities
-/// would clash with the main computer's.
-pub fn not_linked(state: &AppState) -> Reply<()> {
+/// Big steps are only for your main computer (SPEC §4.4): starting,
+/// joining, forking, or archiving a journal, and anything with a seed.
+pub fn main_only(state: &AppState) -> Reply<()> {
     if is_linked(&state.home) {
-        return Err(
-            "this computer is linked to your main one, which holds your 24 words".to_string(),
-        );
+        return Err("this is a linked computer; please do this on your main computer".to_string());
     }
     Ok(())
 }
@@ -113,14 +111,25 @@ pub async fn open_link_answer(state: State<'_, AppState>, path: String) -> Reply
 }
 
 async fn take_in(state: &AppState, path: &str) -> Reply<usize> {
-    state.wait_ready().await;
     let file = find_file(path, ANSWER_ENDING).map_err(text)?;
     let bytes = load_file(&file, MAX_ANSWER_BYTES).map_err(text)?;
-    let taken = take_answer(&state.home, &bytes).map_err(text)?;
-    use_new_keys(state);
-    reload_identities(state);
+    // Hold the server throughout, so no journal is missed.
+    let mut server = state.take_server().await;
+    let taken = take_answer(&state.home, &bytes).map_err(text);
+    let closed = match &taken {
+        Ok(taken) => {
+            let open = with_opened(state, served_by(server.as_ref()));
+            use_new_keys(state, &open);
+            reload(&open);
+            close_all(state, server.as_mut(), &taken.joined)
+        }
+        Err(_) => Ok(()),
+    };
+    state.set_server(server);
+    let taken = taken?;
+    closed?;
     for id in &taken.joined {
-        open_again(state, id).await?;
+        serve(state, id).await?;
     }
     state.fetch_soon.notify_one();
     Ok(taken.waiting)
@@ -145,15 +154,15 @@ pub async fn link_waiting(state: State<'_, AppState>) -> Reply<Vec<WaitingOut>> 
 }
 
 /// A computer linked again has new keys. Open journals hold the old ones.
-fn use_new_keys(state: &AppState) {
-    for (id, shared) in open_journals(state) {
-        let Ok(mine) = journals::me_in(&state.home, &id) else {
+fn use_new_keys(state: &AppState, open: &[(Id, Shared)]) {
+    for (id, shared) in open {
+        let Ok(mine) = journals::me_in(&state.home, id) else {
             continue;
         };
         let Ok(mut local) = shared.lock() else {
             continue;
         };
-        // None is a journal we only followed: see `open_again`.
+        // None is a journal we only followed: see `close_all`.
         if local.me.is_some() {
             local.me = Some(Me {
                 identity: mine.id,
@@ -163,19 +172,21 @@ fn use_new_keys(state: &AppState) {
     }
 }
 
-/// We only followed this journal, and now we are in it.
-async fn open_again(state: &AppState, id: &Id) -> Reply<()> {
-    {
+/// We only followed these, and now we are in them: close them, so they
+/// open again as yours.
+fn close_all(state: &AppState, mut server: Option<&mut Server>, ids: &[Id]) -> Reply<()> {
+    for id in ids {
         let mut slot = state.slot();
         if slot.as_ref().is_some_and(|opened| opened.id == *id) {
             state.alerts.stop_watching(id);
             *slot = None;
         }
+        drop(slot);
+        if let Some(server) = server.as_deref_mut() {
+            server.remove(&state.home, id).map_err(text)?;
+        }
     }
-    if let Some(server) = state.server().as_mut() {
-        server.remove(&state.home, id).map_err(text)?;
-    }
-    serve(state, id).await
+    Ok(())
 }
 
 /// For as long as the app runs, fetch journals still on their way.
@@ -242,7 +253,7 @@ async fn finish(state: &AppState, item: &Waiting, result: Result<(), DaemonError
         return false;
     };
     let served = match result {
-        Ok(()) => serve(state, &id).await,
+        Ok(()) => open_arrived(state, &id).await,
         Err(error) => Err(error.to_string()),
     };
     match served {
@@ -255,6 +266,25 @@ async fn finish(state: &AppState, item: &Waiting, result: Result<(), DaemonError
             state.fetch_problems().insert(id, why);
             false
         }
+    }
+}
+
+/// Serve it first: if that fails, it stays on the list for the next try.
+async fn open_arrived(state: &AppState, id: &Id) -> Reply<()> {
+    serve(state, id).await?;
+    arrived(&state.home, id).map_err(text)
+}
+
+/// Is this journal still being fetched? Its folder is there from early on,
+/// but it can't be opened yet. With sync off nothing is fetching, and what
+/// is here may be opened.
+pub fn on_its_way(state: &AppState, waiting: &[Waiting], id: &Id) -> bool {
+    if !waiting.iter().any(|item| item.journal() == Some(*id)) {
+        return false;
+    }
+    match state.server().as_ref() {
+        Some(server) => server.journal(id).is_none(),
+        None => !state.is_ready(),
     }
 }
 
@@ -272,7 +302,6 @@ mod tests {
     use journal_daemon::Network;
     use journal_daemon::linking::main_side;
     use journal_daemon::seed_store::Cost;
-    use journal_daemon::server::Server;
     use journal_daemon::sign::now_ms;
     use journal_daemon::turn_off;
 
@@ -376,7 +405,7 @@ mod tests {
 
         async fn close(self) {
             for state in [&self.main, &self.new] {
-                let server = state.take_server().unwrap();
+                let server = state.take_server().await.unwrap();
                 server.close(&state.home).await.unwrap();
             }
             std::fs::remove_dir_all(&self.dir).unwrap();
@@ -392,7 +421,11 @@ mod tests {
         // Typing the folder is enough.
         let count = take_in(&desk.new, &desk.stick.display().to_string()).await;
         assert_eq!(count.unwrap(), 1);
+        // Its folder is there before it can be opened.
+        let item = waiting(&desk.new.home).unwrap();
+        assert!(on_its_way(&desk.new, &item, &desk.id));
         assert_eq!(desk.fetch().await, ["Club"]);
+        assert!(!on_its_way(&desk.new, &item, &desk.id));
         assert!(waiting(&desk.new.home).unwrap().is_empty());
         let mine = journals::me_in(&desk.new.home, &desk.id).unwrap();
         assert_eq!(desk.open_key(), mine.device.public_key());
@@ -400,7 +433,7 @@ mod tests {
         // It has no seed, and can't get one of its own.
         let why = needs_seed(&desk.new).unwrap_err();
         assert!(why.contains("main computer"), "{why}");
-        assert!(not_linked(&desk.new).is_err() && not_linked(&desk.main).is_ok());
+        assert!(main_only(&desk.new).is_err() && main_only(&desk.main).is_ok());
         desk.close().await;
     }
 
@@ -435,11 +468,41 @@ mod tests {
         turn_off_on(&desk.main, &desk.id, &old);
         let second = desk.answer().await;
         assert_ne!(Path::new(&first), Path::new(&second));
-        assert_eq!(take_in(&desk.new, &second).await.unwrap(), 0);
+        // Something else has the server just then.
+        let server = desk.new.take_server().await;
+        let (count, ()) = tokio::join!(take_in(&desk.new, &second), async {
+            tokio::task::yield_now().await;
+            desk.new.set_server(server);
+        });
+        assert_eq!(count.unwrap(), 0);
         let new = desk.open_key();
         assert_ne!(new, old);
         let mine = journals::me_in(&desk.new.home, &desk.id).unwrap();
         assert_eq!(new, mine.device.public_key());
+        desk.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_journal_that_will_not_open_stays_on_the_list() {
+        let desk = desk("stuck").await;
+        desk.can_reach_main();
+        let answer = desk.answer().await;
+        take_in(&desk.new, &answer).await.unwrap();
+        let item = waiting(&desk.new.home).unwrap().remove(0);
+        let dialer = {
+            let server = desk.new.server();
+            server.as_ref().unwrap().node().dialer().clone()
+        };
+        let (item, fetched) = fetch_one(desk.new.home.clone(), item, Some(dialer)).await;
+        fetched.unwrap();
+        // Another program has it open just now.
+        let name = journal_daemon::hex::digest_hex(&desk.id);
+        let held = journals::open(&desk.new.home, &name).unwrap();
+        assert!(!finish(&desk.new, &item, Ok(())).await);
+        assert!(desk.new.fetch_problems().contains_key(&desk.id));
+        drop(held);
+        assert_eq!(desk.fetch().await, ["Club"], "tried again");
+        assert!(waiting(&desk.new.home).unwrap().is_empty());
         desk.close().await;
     }
 

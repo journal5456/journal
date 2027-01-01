@@ -263,3 +263,24 @@ fn the_app_takes_its_version_from_cargo() {
     let config = read_json(&app_dir().join("tauri.conf.json"));
     assert!(config.get("version").is_none());
 }
+
+/// Big steps are for the main computer alone (SPEC §4.4). `needs_seed`
+/// checks that too.
+#[test]
+fn big_steps_check_this_is_the_main_computer() {
+    let steps = [
+        ("create.rs", "create_journal"),
+        ("join.rs", "join_journal"),
+        ("forking.rs", "fork_journal"),
+        ("volumes.rs", "start_volume"),
+        ("volumes.rs", "join_volume"),
+        ("volumes.rs", "archive_journal"),
+    ];
+    for (file, step) in steps {
+        let text = fs::read_to_string(app_dir().join("src").join(file)).unwrap();
+        let start = text.split(&format!("pub async fn {step}(")).nth(1).unwrap();
+        let body = start.split("\n}\n").next().unwrap();
+        let checks = body.contains("main_only(&state)?") || body.contains("needs_seed(&state)?");
+        assert!(checks, "{step} works on a linked computer");
+    }
+}

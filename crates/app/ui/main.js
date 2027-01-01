@@ -238,6 +238,8 @@ async function noteIfArchived(info) {
     const here = (await api.journals()).find((j) => j.id === info.continues_in);
     if (here) {
       archivedNote.append(button("link", `Go to ${here.name}`, () => openJournal(here.id).catch(report)));
+    } else if (state.linked) {
+      archivedNote.append("It continues in a new volume. Join that on your main computer, then add it here.");
     } else {
       archivedNote.append("It continues in a new volume. ");
       const join = async () => {
@@ -263,7 +265,8 @@ async function warnIfNoAdmins() {
     || Date.now() - info.last_admin_activity > NO_ADMINS_MS;
   if (info.archived || (admins > 0 && !quiet)) return;
   adminWarning.replaceChildren("This journal has no active admins. ");
-  adminWarning.append(button("link", "Start a fork", () => hooks.forkJournal(currentJournal)));
+  if (state.linked) adminWarning.append("You can start a fork on your main computer.");
+  else adminWarning.append(button("link", "Start a fork", () => hooks.forkJournal(currentJournal)));
   adminWarning.hidden = false;
 }
 

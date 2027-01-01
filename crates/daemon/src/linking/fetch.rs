@@ -125,8 +125,8 @@ fn have(home: &Home, journal: &Id) -> Have {
     }
 }
 
-/// Fetch one waiting journal from its link's peers and `via`. On success
-/// it is off the list and ready to open. On failure it stays on.
+/// Fetch one waiting journal from its link's peers and `via`. It stays on
+/// the list until `arrived`, so if it won't open yet, it is tried again.
 pub async fn fetch_waiting(
     home: &Home,
     item: &Waiting,
@@ -138,7 +138,12 @@ pub async fn fetch_waiting(
         let fetched = fetch(home, item, &link, via, dialer).await;
         nothing_half_done(home, &link.journal, fetched)?;
     }
-    off_the_list(home, &link.journal)
+    Ok(())
+}
+
+/// A fetched journal is open here now: take it off the list.
+pub fn arrived(home: &Home, journal: &Id) -> Result<(), DaemonError> {
+    change_list(home, |all| all.retain(|w| w.journal() != Some(*journal)))
 }
 
 /// Do we still have to start this journal? Clears away a half one, and
@@ -167,10 +172,6 @@ fn nothing_half_done(
         fs::remove_dir_all(&folder)?;
     }
     result
-}
-
-fn off_the_list(home: &Home, journal: &Id) -> Result<(), DaemonError> {
-    change_list(home, |all| all.retain(|w| w.journal() != Some(*journal)))
 }
 
 fn change_list(home: &Home, change: impl FnOnce(&mut Vec<Waiting>)) -> Result<(), DaemonError> {

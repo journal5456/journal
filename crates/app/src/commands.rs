@@ -6,6 +6,7 @@ use journal_core::Id;
 use journal_core::display::{Sigil, sigil};
 use journal_daemon::devices::may_moderate;
 use journal_daemon::hex::{digest_hex, id_from_hex, id_to_hex};
+use journal_daemon::linking::fetch::waiting;
 use journal_daemon::mutes::Muted;
 use journal_daemon::notices;
 use journal_daemon::read::{
@@ -22,6 +23,7 @@ use journal_sync::session::Local;
 use serde::Serialize;
 use tauri::State;
 
+use crate::linked::on_its_way;
 use crate::state::{AppState, Opened};
 
 type Reply<T> = Result<T, String>;
@@ -81,7 +83,9 @@ pub struct JournalItem {
 #[tauri::command]
 pub async fn journals(state: State<'_, AppState>) -> Reply<Vec<JournalItem>> {
     state.wait_ready().await;
-    let found = put_away::shown(&state.home).map_err(text)?;
+    let mut found = put_away::shown(&state.home).map_err(text)?;
+    let coming = waiting(&state.home).unwrap_or_default();
+    found.retain(|j| !on_its_way(&state, &coming, &j.id));
     let last = last_journal(&state);
     Ok(found
         .into_iter()

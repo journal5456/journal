@@ -9,7 +9,7 @@ use std::path::Path;
 use journal_core::journal::PostRights;
 use journal_core::{Id, Seed};
 use journal_daemon::journals::folder_for;
-use journal_daemon::linking::fetch::{fetch_waiting, waiting};
+use journal_daemon::linking::fetch::{arrived, fetch_waiting, waiting};
 use journal_daemon::linking::main_side::{JournalToLink, link};
 use journal_daemon::linking::new_side::{make_request, take_answer};
 use journal_daemon::links::{peers_link, read_link};
@@ -120,6 +120,8 @@ async fn two_computers_never_on_together_are_one_person() {
     fetch_waiting(&windows, &next, via(&site), on_windows.node().dialer())
         .await
         .unwrap();
+    assert_eq!(waiting(&windows).unwrap().len(), 1, "until it is open");
+    arrived(&windows, &id).unwrap();
     assert!(waiting(&windows).unwrap().is_empty());
     assert!(!half.join("junk").exists());
     let known = journal_daemon::known_peers::load(&windows, &id).unwrap();

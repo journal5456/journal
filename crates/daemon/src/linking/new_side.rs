@@ -77,8 +77,22 @@ fn fresh_request(home: &Home) -> Result<Vec<u8>, DaemonError> {
 /// This computer is you, but your seed is on another one (SPEC §4.4).
 pub fn is_linked(home: &Home) -> bool {
     seed_state(home) == SeedState::None
-        && home.link_dir().is_dir()
         && me::list(home).is_ok_and(|mine| !mine.is_empty())
+        && took_an_answer(home)
+}
+
+/// An identity uses one of our link keys. Only an answer does that: an
+/// import that stopped halfway leaves identities too. If a key file can't
+/// be read, say yes, since a seed here could clash with the main computer's.
+fn took_an_answer(home: &Home) -> bool {
+    let Ok(inside) = fs::read_dir(home.link_dir()) else {
+        return false;
+    };
+    inside
+        .flatten()
+        .map(|item| item.path())
+        .filter(|path| path.extension().is_some_and(|e| e == "keys"))
+        .any(|path| load_keys(&path).map_or(true, |keys| keys.iter().any(|k| k.secret.is_none())))
 }
 
 /// We made a request, and no answer used it yet.

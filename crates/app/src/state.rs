@@ -190,12 +190,6 @@ impl AppState {
         *self.ready.borrow()
     }
 
-    /// Take the server, to change it and give it back with `set_server`.
-    /// Until then, `wait_ready` waits, so nothing mistakes it for off.
-    pub fn take_server(&self) -> Option<Server> {
-        self.try_take().unwrap_or(None)
-    }
-
     /// An error if something else has taken it. The lock covers both
     /// answers, so a server just given back isn't missed.
     fn try_take(&self) -> Result<Option<Server>, Busy> {
@@ -210,9 +204,10 @@ impl AppState {
         }
     }
 
-    /// The same, but if something else has taken it, wait for it to come
-    /// back. None if sync isn't running.
-    pub async fn take_server_when_free(&self) -> Option<Server> {
+    /// Take the server, to change it and give it back with `set_server`.
+    /// Until then, `wait_ready` waits, so nothing mistakes it for off. If
+    /// something else has it, wait. None if sync isn't running.
+    pub async fn take_server(&self) -> Option<Server> {
         loop {
             self.wait_ready().await;
             if let Ok(taken) = self.try_take() {
@@ -359,17 +354,17 @@ mod tests {
         let server = Server::start(&state.home, network).await.unwrap();
         state.set_server(Some(server));
 
-        let taken = state.take_server().unwrap();
+        let taken = state.take_server().await.unwrap();
         assert!(!state.is_ready(), "busy, not off");
         assert!(state.try_take().is_err(), "busy, not off");
-        let (again, ()) = tokio::join!(state.take_server_when_free(), async {
+        let (again, ()) = tokio::join!(state.take_server(), async {
             tokio::task::yield_now().await;
             state.set_server(Some(taken));
         });
         again.unwrap().close(&state.home).await.unwrap();
 
         state.set_server(None);
-        assert!(state.take_server_when_free().await.is_none(), "off");
+        assert!(state.take_server().await.is_none(), "off");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

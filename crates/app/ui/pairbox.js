@@ -64,7 +64,7 @@ export function turnOffButton(device, row, redraw) {
       el(
         "p",
         "warning-text",
-        `Turn off ${device.label}? It can't post as you anymore. What it already wrote stays. Other people hear about it when this computer syncs.`,
+        `Turn off ${device.label}? It can't post as you anymore. What it already wrote stays, except in journals you deleted from this computer: there, it all stops counting. This can't be undone. Other people hear about it when this computer syncs.`,
       ),
     );
     const secret = secretBox("Your passphrase");
