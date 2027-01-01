@@ -75,6 +75,12 @@ pub fn save_in(
     Err(bad("that folder has too many old ones; delete some"))
 }
 
+/// Macs leave a hidden `._name` next to a file on a USB stick.
+fn is_hidden(path: &Path) -> bool {
+    let name = path.file_name().map(|name| name.to_string_lossy());
+    name.is_some_and(|name| name.starts_with('.'))
+}
+
 /// The file someone typed, or the only one with this ending in the folder
 /// they typed.
 pub fn find_file(text: &str, ending: &str) -> Result<PathBuf, DaemonError> {
@@ -88,7 +94,7 @@ pub fn find_file(text: &str, ending: &str) -> Result<PathBuf, DaemonError> {
     let mut found = Vec::new();
     for item in fs::read_dir(&path)? {
         let path = item?.path();
-        if path.extension().is_some_and(|e| e == ending) && path.is_file() {
+        if !is_hidden(&path) && path.extension().is_some_and(|e| e == ending) && path.is_file() {
             found.push(path);
         }
     }
@@ -139,6 +145,8 @@ mod tests {
         let (one, two) = (Id::hash_of(b"1"), Id::hash_of(b"2"));
         let first = save_in(dir.path(), &one, ANSWER_ENDING, b"1").unwrap();
         save_in(dir.path(), &one, REQUEST_ENDING, b"r").unwrap();
+        let name = first.file_name().unwrap().to_string_lossy();
+        fs::write(dir.path().join(format!("._{name}")), b"mac").unwrap();
         assert_eq!(find_file(&typed, ANSWER_ENDING).unwrap(), first);
         save_in(dir.path(), &two, ANSWER_ENDING, b"2").unwrap();
         assert!(find_file(&typed, ANSWER_ENDING).is_err());
