@@ -12,9 +12,10 @@ use journal_daemon::error::DaemonError;
 use journal_daemon::hex::{id_to_hex, to_hex};
 use journal_daemon::journals::{self, OpenJournal};
 use journal_daemon::sign::now_ms;
-use journal_daemon::turn_off::{device_of, last_entries, turn_off};
+use journal_daemon::turn_off::{cut_everywhere, device_of, last_entries, turn_off};
 use journal_daemon::write::{Writer, write_entry};
-use journal_daemon::{Home, content, devices, pairing};
+use journal_daemon::{Home, content, devices, pairing, put_away};
+use journal_sync::peers::KnownPeers;
 
 struct Setup {
     _dir: tempfile::TempDir,
@@ -180,4 +181,64 @@ fn every_live_cert_of_the_device_is_revoked() {
     drop(open);
     let mut open = reopen(&setup);
     assert!(browser_posts(&setup, &mut open, "with the other cert").is_err());
+}
+
+#[test]
+fn what_it_wrote_in_a_put_away_journal_stays() {
+    let setup = paired();
+    let mut open = reopen(&setup);
+    let post = browser_posts(&setup, &mut open, "one").unwrap();
+    let device = device_of(&setup.home, &open.me, &browser_cert(&setup, &open)).unwrap();
+    let journal = open.store.id();
+    let me = journals::me_in(&setup.home, &journal).unwrap();
+    drop(open);
+    put_away::put_away(&setup.home, &journal).unwrap();
+
+    let cut = cut_everywhere(&setup.home, &me, &device, &[]).unwrap();
+    assert_eq!(cut, [post]);
+    turn_off(&setup.home, &setup.seed, &me, &device.key, cut).unwrap();
+    assert!(counts(&reopen(&setup), &post));
+}
+
+#[test]
+fn an_open_journal_is_read_where_it_is_open() {
+    let setup = paired();
+    let mut open = reopen(&setup);
+    let post = browser_posts(&setup, &mut open, "one").unwrap();
+    let device = device_of(&setup.home, &open.me, &browser_cert(&setup, &open)).unwrap();
+    let journal = open.store.id();
+    let me = journals::me_in(&setup.home, &journal).unwrap();
+    let shared = journals::share(&setup.home, open, KnownPeers::new()).unwrap();
+    let cut = cut_everywhere(&setup.home, &me, &device, &[(journal, shared)]).unwrap();
+    assert_eq!(cut, [post]);
+}
+
+#[test]
+fn journals_of_your_other_identities_are_left_alone() {
+    let setup = paired();
+    let other = journals::create(&setup.home, &setup.seed, "Other", false).unwrap();
+    let other_id = other.store.id();
+    drop(other);
+    let open = reopen(&setup);
+    let mut device = device_of(&setup.home, &open.me, &browser_cert(&setup, &open)).unwrap();
+    device.journals = None;
+    let me = journals::me_in(&setup.home, &open.store.id()).unwrap();
+    drop(open);
+    // Broken, so opening it would fail.
+    let folder = journals::folder_for(&setup.home, &other_id);
+    std::fs::write(folder.join("journal.jrnl"), "broken").unwrap();
+    assert!(cut_everywhere(&setup.home, &me, &device, &[]).is_ok());
+}
+
+#[test]
+fn a_journal_that_will_not_open_stops_it() {
+    let setup = paired();
+    let open = reopen(&setup);
+    let device = device_of(&setup.home, &open.me, &browser_cert(&setup, &open)).unwrap();
+    let journal = open.store.id();
+    let me = journals::me_in(&setup.home, &journal).unwrap();
+    drop(open);
+    let folder = journals::folder_for(&setup.home, &journal);
+    std::fs::write(folder.join("journal.jrnl"), "broken").unwrap();
+    assert!(cut_everywhere(&setup.home, &me, &device, &[]).is_err());
 }

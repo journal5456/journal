@@ -11,6 +11,7 @@ changes. Keep each line short. New lines go under an
 - Web: following a journal works when the data folder is a link, as it is
   with the systemd setup in HOSTING.md. If a later try fails for good,
   the log says why.
+- App: turning off a device keeps what it wrote in journals you put away.
 
 ## 0.1.2
 
