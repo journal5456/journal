@@ -6,6 +6,7 @@
 import * as api from "./api.js";
 import { button, el } from "./dom.js";
 import { act, hooks } from "./hooks.js";
+import { startLink } from "./linkpage.js";
 import { secretBox, showToggle } from "./secret.js";
 import { sigil } from "./sigil.js";
 import { state } from "./state.js";
@@ -21,11 +22,19 @@ export function setUp(pageNode) {
   page = pageNode;
 }
 
-// Start the first-run setup. `done` runs once the seed is sealed.
-export function startSetup(done) {
+// Start the first-run setup. `done` runs once the seed is sealed, or this
+// computer is linked. `linking`: a link request is made, so go on there.
+export function startSetup(done, linking) {
   state.setupOpen = true;
   flow = { step: "welcome", words: "", done };
-  draw();
+  if (linking) act(link());
+  else draw();
+}
+
+// Back here, or done once an answer is opened.
+async function link() {
+  const { done } = flow;
+  await startLink(false, done, () => startSetup(done, false));
 }
 
 // Protect the CLI's plain seed with a passphrase.
@@ -66,6 +75,8 @@ function welcome() {
       ["Make a new identity", () => act(makeWords()), "send"],
       ["Import from a web client", () => go("importWords"), "send"],
     ]),
+    el("p", "", "Do you use this app on another computer already?"),
+    buttonRow([["Link to my other computer", () => act(link()), "send"]]),
     buttonRow([["Restoring this app's 24 words? Start here.", () => go("restore"), "link quiet"]]),
   ];
 }

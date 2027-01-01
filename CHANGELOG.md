@@ -6,6 +6,10 @@ changes. Keep each line short. New lines go under an
 
 ## Unreleased
 
+- App: use the app on more than one computer as the same person. On the
+  new one, pick "Link to my other computer". On your main one, go to your
+  own page and pick "Link another computer". They never have to be on at
+  the same time.
 - App: no more "synced" when a peer answers but doesn't have the journal.
   The info page now says which peers you haven't synced with.
 - Web: following a journal works when the data folder is a link, as it is

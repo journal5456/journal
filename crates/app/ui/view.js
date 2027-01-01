@@ -11,7 +11,7 @@ import { noteLine } from "./notes.js";
 import { cancelPostImageLoads, cancelTopicImageLoads, postBody } from "./post.js";
 import {
   canWrite,
-  isMod,
+  hasRole,
   loadDetail,
   loadMorePosts,
   markRead,
@@ -92,7 +92,7 @@ export function keepFocus(draw) {
 // May you start a post here? Mods-only topics need a mod (SPEC §6.2).
 function canPost(topic) {
   if (!canWrite() || topic.archived) return false;
-  return topic.post_rights === "members" || isMod();
+  return topic.post_rights === "members" || hasRole();
 }
 
 function topicSection(topic) {

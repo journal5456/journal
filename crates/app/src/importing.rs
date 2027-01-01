@@ -17,6 +17,7 @@ use tauri::State;
 
 use crate::commands::JournalEntry;
 use crate::join::{name_of, serve};
+use crate::linked::not_linked;
 use crate::seed::tidy_words;
 use crate::state::AppState;
 
@@ -113,6 +114,7 @@ pub async fn import_finish(
 
 /// Importing needs an app with no seed yet (SPEC §4.4).
 fn first_run_only(state: &AppState) -> Reply<()> {
+    not_linked(state)?;
     match seed_store::seed_state(&state.home) {
         SeedState::None => Ok(()),
         _ => Err("this app has a seed already; importing needs a new data folder".to_string()),

@@ -614,7 +614,9 @@ fn a_bad_copy_leaves_the_journal_waiting() {
     assert!(take_copy(&s.new, &all[0]).is_err());
     assert!(!take_copy(&s.new, &all[1]).unwrap(), "it has no copy");
     assert_eq!(waiting(&s.new).unwrap().len(), 2);
-    assert!(!folder_for(&s.new, &s.ids[0]).exists());
+    for id in &s.ids {
+        assert!(!folder_for(&s.new, id).exists(), "nothing half done");
+    }
 }
 
 #[test]

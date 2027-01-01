@@ -19,6 +19,8 @@ mod info;
 mod join;
 mod keeping;
 mod limits;
+mod linked;
+mod linking;
 mod links;
 mod manage;
 mod mentions;
@@ -109,6 +111,16 @@ fn main() {
             devices::pair_browser,
             devices::turn_off_device,
             devices::change_passphrase,
+            linking::preview_link,
+            linking::linked_computers,
+            linking::journals_to_link,
+            linking::link_computer,
+            linking::add_linked_journals,
+            linked::link_request,
+            linked::start_link_over,
+            linked::save_link_request,
+            linked::open_link_answer,
+            linked::link_waiting,
             info::journal_info,
             info::image_policy,
             info::make_invite,
@@ -160,6 +172,7 @@ fn main() {
             open_window(app)?;
             send_alerts(app.handle().clone());
             start_sync(app.handle().clone());
+            tauri::async_runtime::spawn(linked::keep_fetching(app.handle().clone()));
             Ok(())
         })
         .build(tauri::generate_context!());

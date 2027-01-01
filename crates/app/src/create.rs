@@ -7,12 +7,13 @@ use journal_core::journal::Admission;
 use journal_daemon::found::{Plan, Probation, Template, found};
 use journal_daemon::hex::id_to_hex;
 use journal_daemon::links;
-use journal_daemon::seed_store::{self, SeedState};
+use journal_daemon::seed_store;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::commands::{JournalEntry, shared_journal};
 use crate::devices::renew_soon;
+use crate::linked::needs_seed;
 use crate::state::AppState;
 use crate::writes::write_in;
 
@@ -52,9 +53,7 @@ pub async fn create_journal(
 ) -> Reply<Founded> {
     let passphrase = Zeroizing::new(passphrase);
     state.wait_ready().await;
-    if seed_store::seed_state(&state.home) != SeedState::Sealed {
-        return Err("lock your seed with a passphrase first".to_string());
-    }
+    needs_seed(&state)?;
     let plan = read_plan(plan)?;
     // The seed is needed only for this, so keep it in this block alone.
     let open = {

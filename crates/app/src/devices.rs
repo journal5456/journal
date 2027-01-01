@@ -6,12 +6,13 @@ use journal_core::{Id, Seed};
 use journal_daemon::devices::{self, DeviceItem};
 use journal_daemon::journals;
 use journal_daemon::pairing::{self, PairPreview};
-use journal_daemon::seed_store::{self, SeedState};
+use journal_daemon::seed_store;
 use journal_daemon::sign::now_ms;
 use journal_daemon::turn_off;
 use journal_sync::net::Shared;
 use tauri::State;
 
+use crate::linked::needs_seed;
 use crate::state::AppState;
 
 type Reply<T> = Result<T, String>;
@@ -99,7 +100,7 @@ pub async fn turn_off_device(
 }
 
 /// The journals open here, sync running or not. Ones put away are not.
-fn open_journals(state: &AppState) -> Vec<(Id, Shared)> {
+pub(crate) fn open_journals(state: &AppState) -> Vec<(Id, Shared)> {
     let mut found: Vec<(Id, Shared)> = state
         .server()
         .as_ref()
@@ -120,9 +121,7 @@ fn open_journals(state: &AppState) -> Vec<(Id, Shared)> {
 #[tauri::command]
 pub async fn change_passphrase(state: State<'_, AppState>, old: String, new: String) -> Reply<()> {
     let (old, new) = (Zeroizing::new(old), Zeroizing::new(new));
-    if seed_store::seed_state(&state.home) != SeedState::Sealed {
-        return Err("lock your seed with a passphrase first".to_string());
-    }
+    needs_seed(&state)?;
     let seed = seed_store::change_passphrase(&state.home, &old, &new).map_err(|e| e.to_string())?;
     renew_soon(&state, &seed);
     Ok(())
@@ -161,10 +160,8 @@ pub fn reload_identities(state: &AppState) {
     }
 }
 
-fn open_seed(state: &AppState, passphrase: &str) -> Reply<Seed> {
-    if seed_store::seed_state(&state.home) != SeedState::Sealed {
-        return Err("lock your seed with a passphrase first".to_string());
-    }
+pub(crate) fn open_seed(state: &AppState, passphrase: &str) -> Reply<Seed> {
+    needs_seed(state)?;
     seed_store::unseal(&state.home, passphrase).map_err(|e| e.to_string())
 }
 

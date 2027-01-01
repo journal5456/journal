@@ -13,12 +13,13 @@ use journal_daemon::links::read_link;
 use journal_daemon::net_join::join_online;
 use journal_daemon::offline;
 use journal_daemon::peer::parse_via;
-use journal_daemon::seed_store::{self, SeedState};
+use journal_daemon::seed_store;
 use serde::Serialize;
 use tauri::State;
 
 use crate::commands::JournalEntry;
 use crate::devices::renew_soon;
+use crate::linked::needs_seed;
 use crate::state::AppState;
 
 type Reply<T> = Result<T, String>;
@@ -43,9 +44,7 @@ pub async fn join_journal(
 ) -> Reply<JoinedOut> {
     let passphrase = Zeroizing::new(passphrase);
     state.wait_ready().await;
-    if seed_store::seed_state(&state.home) != SeedState::Sealed {
-        return Err("lock your seed with a passphrase first".to_string());
-    }
+    needs_seed(&state)?;
     let seed = seed_store::unseal(&state.home, &passphrase).map_err(|e| e.to_string())?;
     let link = link.trim().to_string();
     let (id, member) = match folder.filter(|f| !f.trim().is_empty()) {
@@ -89,9 +88,13 @@ pub async fn join_journal(
 
 /// Start serving the new journal, so it syncs from now on.
 pub(crate) async fn serve(state: &AppState, id: &Id) -> Reply<()> {
-    let Some(mut server) = state.take_server() else {
+    let Some(mut server) = state.take_server_when_free().await else {
         return Ok(());
     };
+    if server.journal(id).is_some() {
+        state.set_server(Some(server));
+        return Ok(());
+    }
     let added = server.add(&state.home, id, &name_of(state, id)).await;
     state.set_server(Some(server));
     added.map_err(|e| e.to_string())

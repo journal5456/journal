@@ -4,19 +4,25 @@
 
 use journal_core::Seed;
 use journal_core::Zeroizing;
+use journal_daemon::linking::new_side::{has_request, is_linked};
 use journal_daemon::seed_store::{self, SeedState};
 use journal_daemon::{journals, me};
 use tauri::State;
 
 use crate::devices::renew_soon;
+use crate::linked::{needs_seed, not_linked};
 use crate::state::AppState;
 
 type Reply<T> = Result<T, String>;
 
-/// "none" (first run), "plain" (the CLI's unprotected seed), or "sealed".
+/// "none" (first run), "linking" (first run, and a link request is made),
+/// "linked" (the seed is on your main computer), "plain" (the CLI's
+/// unprotected seed), or "sealed".
 #[tauri::command]
 pub async fn seed_state(state: State<'_, AppState>) -> Reply<&'static str> {
     Ok(match seed_store::seed_state(&state.home) {
+        SeedState::None if is_linked(&state.home) => "linked",
+        SeedState::None if has_request(&state.home) => "linking",
         SeedState::None => "none",
         SeedState::Plain => "plain",
         SeedState::Sealed => "sealed",
@@ -38,6 +44,7 @@ pub async fn save_seed(state: State<'_, AppState>, words: String, passphrase: St
     if seed_store::seed_state(&state.home) != SeedState::None {
         return Err("this home already has a seed".to_string());
     }
+    not_linked(&state)?;
     let seed = Seed::from_words(&Zeroizing::new(tidy_words(&words)))
         .map_err(|_| "those aren't 24 seed words; check each one".to_string())?;
     state.home.make_folders().map_err(|e| e.to_string())?;
@@ -55,9 +62,7 @@ pub async fn protect_seed(state: State<'_, AppState>, passphrase: String) -> Rep
 #[tauri::command]
 pub async fn seed_words(state: State<'_, AppState>, passphrase: String) -> Reply<String> {
     let passphrase = Zeroizing::new(passphrase);
-    if seed_store::seed_state(&state.home) != SeedState::Sealed {
-        return Err("lock your seed with a passphrase first".to_string());
-    }
+    needs_seed(&state)?;
     let seed = seed_store::unseal(&state.home, &passphrase).map_err(|e| e.to_string())?;
     renew_soon(&state, &seed);
     Ok(seed.to_words())
@@ -72,6 +77,7 @@ pub async fn reset_passphrase(
     passphrase: String,
 ) -> Reply<()> {
     let (words, passphrase) = (Zeroizing::new(words), Zeroizing::new(passphrase));
+    not_linked(&state)?;
     if seed_store::seed_state(&state.home) != SeedState::Sealed {
         return Err("there is no locked seed here to reset".to_string());
     }
@@ -90,9 +96,7 @@ pub async fn set_my_name(
     passphrase: String,
 ) -> Reply<()> {
     let passphrase = Zeroizing::new(passphrase);
-    if seed_store::seed_state(&state.home) != SeedState::Sealed {
-        return Err("lock your seed with a passphrase first".to_string());
-    }
+    needs_seed(&state)?;
     let slot = state.slot();
     let opened = slot.as_ref().ok_or("no journal is open")?;
     let mine = journals::me_in(&state.home, &opened.id).map_err(|e| e.to_string())?;

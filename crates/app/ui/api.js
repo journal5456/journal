@@ -72,7 +72,8 @@ export const setWatch = (post, on) => call("set_watch", { post, on });
 // "all", "replies_and_mentions", or "none".
 export const setNotifyLevel = (level) => call("set_notify_level", { level });
 
-// Your seed (SPEC §4.1): "none", "plain", or "sealed".
+// Your seed (SPEC §4.1): "none", "linking" (none, with a link request
+// made), "linked" (it is on your main computer), "plain", or "sealed".
 export const seedState = () => call("seed_state");
 export const newSeedWords = () => call("new_seed_words");
 export const saveSeed = (words, passphrase) => call("save_seed", { words, passphrase });
@@ -129,6 +130,30 @@ export const pairBrowser = (code, passphrase) => call("pair_browser", { code, pa
 // Turn off one of your devices. Needs your passphrase.
 export const turnOffDevice = (cert, passphrase) => call("turn_off_device", { cert, passphrase });
 export const changePassphrase = (old, next) => call("change_passphrase", { old, new: next });
+
+// Linking, on the new computer (SPEC §4.4). Requests are { key_name,
+// key_sigil }; saving one resolves to its path.
+export const linkRequest = () => call("link_request");
+export const startLinkOver = () => call("start_link_over");
+export const saveLinkRequest = (folder) => call("save_link_request", { folder });
+// Resolves to how many journals are on their way.
+export const openLinkAnswer = (path) => call("open_link_answer", { path });
+// Those not here yet, as { id, name, why }.
+export const linkWaiting = () => call("link_waiting");
+// Calls `handle(name)` when one arrives, and with "" after each try.
+export function onLinkedJournals(handle) {
+  return tauri.event.listen("linked-journals", (event) => handle(event.payload));
+}
+
+// Linking, on the main computer. A plan is { journals, folder, copies };
+// saving resolves to { file, copies, not_copied }.
+export const previewLink = (path) => call("preview_link", { path });
+export const linkedComputers = () => call("linked_computers");
+export const journalsToLink = (request) => call("journals_to_link", { request });
+export const linkComputer = (file, request, name, plan, passphrase) =>
+  call("link_computer", { file, request, name, plan, passphrase });
+export const addLinkedJournals = (request, plan, passphrase) =>
+  call("add_linked_journals", { request, plan, passphrase });
 
 // The open journal's info page.
 export const journalInfo = () => call("journal_info");

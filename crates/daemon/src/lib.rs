@@ -65,4 +65,4 @@ pub mod write;
 
 pub use error::DaemonError;
 pub use home::Home;
-pub use node::{Network, Node, NodeError, PeerAddr, node_id};
+pub use node::{Dialer, Network, Node, NodeError, PeerAddr, node_id};
