@@ -255,6 +255,13 @@ How it goes:
 - **Renewing:** the main computer renews linked computers' certs along with its own, when you type your passphrase and 60 days or fewer are left. The new cert travels by normal sync. Browsers are not renewed this way.
 - **Which keys are one computer** is kept only on the main computer's disk, with the name you gave it. The public label stays generic ("device 2").
 - Names you gave people, mutes, and other local settings don't travel.
+- **A computer that has its own seed can't be linked**; it needs a new data folder. Its branches would clash with the main computer's.
+- **Each private key lives in one place.** Once an identity uses a key, it leaves the request's key file, so deleting a journal here (§12.2) really deletes its key. To get that identity back, make a new request.
+- **Exact files (v1).** Canonical CBOR (§13.1), one map each. Anything extra, missing, or repeated makes the file bad.
+  - **Request**, at most 4 KB: `{0: "jrnl-link-request", 1: 1, 2: [public key]}`, with 1–64 keys. Its ID is the BLAKE3 Id of the file's bytes, and its sigil and name follow §4.7.
+  - **Answer**, at most 8 MB: `{0: "jrnl-link-answer", 1: 1, 2: request ID, 3: [identity], 4: [journal]}`, with at most 64 identities and 1,000 journals.
+    - Identity: `{0: seed branch, 1: main computer's public key, 2: [signed entry]}`. The entries are its whole log in order, inception first, leaving out any that lost their slot (§4.3).
+    - Journal: `{0: seed branch, 1: link, 2: name}`. The link (§6.6) may not hold an invite.
 - **Honest limit:** two systems on one machine never meet. What you write on one reaches the other only through some other peer that is online, such as a friend or a seed.
 
 **Passkeys: skipped** for now (signature format awkwardness + current scrutiny).
